@@ -62,6 +62,7 @@ import {
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { QuotaRuleBindingDialog } from '@/features/quota-rules/binding-dialog'
 import { RelatedPolicyLink } from '@/features/system-settings/request-policies/related-policy-link'
 import { useStatus } from '@/hooks/use-status'
 import { toIntlLocale } from '@/i18n/languages'
@@ -135,6 +136,7 @@ export function ApiKeysMutateDrawer({
   const { status, loading: statusLoading } = useStatus()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [quotaRuleOpen, setQuotaRuleOpen] = useState(false)
   const [initializedTarget, setInitializedTarget] = useState<string | null>(
     null
   )
@@ -230,6 +232,7 @@ export function ApiKeysMutateDrawer({
   // Load existing data when updating
   useEffect(() => {
     if (!open) {
+      setQuotaRuleOpen(false)
       form.reset(
         getApiKeyFormDefaultValues(defaultUseAutoGroup && backendHasAuto)
       )
@@ -397,6 +400,7 @@ export function ApiKeysMutateDrawer({
   // the role-based response stripping in controller/token.go (02-06/02-11).
   // A UI gate is never a security boundary; bypassing it hits the server.
   const canEditConcurrencyLimit = (currentUser?.role ?? 0) >= ROLE.ADMIN
+  const quotaRuleKey = apiKeyData?.data ?? currentRow
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -639,6 +643,24 @@ export function ApiKeysMutateDrawer({
                 icon={<WalletCards className='size-4' />}
                 iconTone='success'
               />
+              {isUpdate && quotaRuleKey && (
+                <div className='flex items-center justify-between gap-3'>
+                  <div className='min-w-0'>
+                    <div className='text-sm font-medium'>{t('Quota rule')}</div>
+                    <div className='text-muted-foreground text-xs break-words'>
+                      {quotaRuleKey.quota_rule?.name ?? t('No quota rule')}
+                    </div>
+                  </div>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    onClick={() => setQuotaRuleOpen(true)}
+                  >
+                    {t('Bind quota rule')}
+                  </Button>
+                </div>
+              )}
               {!unlimitedQuota && (
                 <FormField
                   control={form.control}
@@ -949,6 +971,14 @@ export function ApiKeysMutateDrawer({
             {isSubmitting ? t('Saving...') : t('Save changes')}
           </Button>
         </SheetFooter>
+        {open && quotaRuleOpen && quotaRuleKey && (
+          <QuotaRuleBindingDialog
+            key={quotaRuleKey.id}
+            apiKey={quotaRuleKey}
+            onClose={() => setQuotaRuleOpen(false)}
+            onSuccess={triggerRefresh}
+          />
+        )}
       </SheetContent>
     </Sheet>
   )

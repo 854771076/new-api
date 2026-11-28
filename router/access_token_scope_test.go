@@ -31,6 +31,7 @@ var accessTokenExemptRoutes = []string{
 	"GET /api/privacy-policy",
 	"GET /api/about",
 	"GET /api/home_page_content",
+	"GET /api/app-marketplace",
 	"GET /api/ratio_config",
 	"GET /api/user/groups",
 
@@ -58,6 +59,11 @@ var accessTokenExemptRoutes = []string{
 	// CLI authorization exchange: authenticated by the single-use code, not a
 	// dashboard session or personal access token.
 	"POST /api/cli/exchange",
+	// Public CLI distribution assets do not use dashboard authentication.
+	"GET /api/cli/manifest",
+	"GET /api/cli/download/:name",
+	"GET /api/cli/install.sh",
+	"GET /api/cli/install.ps1",
 
 	// Payment callbacks.
 	"POST /api/stripe/webhook",

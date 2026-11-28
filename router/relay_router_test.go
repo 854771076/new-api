@@ -23,7 +23,7 @@ func TestSDKBrowserCORS(t *testing.T) {
 	engine := gin.New()
 	registerOAuthProviderRoutes(engine)
 	SetRelayRouter(engine)
-	for _, path := range []string{"/oauth/token", "/oauth/userinfo", "/oauth/orders/product/example", "/v1/capabilities"} {
+	for _, path := range []string{"/oauth/token", "/oauth/userinfo", "/oauth/orders/example", "/oauth/orders/product/example", "/v1/capabilities"} {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodOptions, path, nil)
 		request.Header.Set("Origin", "https://app.example")

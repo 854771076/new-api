@@ -12,11 +12,13 @@ import (
 )
 
 // userCacheSchemaVersion guards the user hash shape: the read gate rejects
-// any hash whose CacheSchema differs, so bumping it (2 -> 3 added
-// ConcurrencyLimit) forces stale hashes back to the database for a re-prime.
-const userCacheSchemaVersion = 3
+// any hash whose CacheSchema differs. Version 4 combines concurrency limits
+// with proxy identity/App ownership; either previous branch shape must reload.
+const userCacheSchemaVersion = 4
 
 type UserBase struct {
+	IdentitySource   string `json:"identity_source"`
+	OwnerAppId       int    `json:"owner_app_id"`
 	Id               int    `json:"id"`
 	Group            string `json:"group"`
 	Email            string `json:"email"`

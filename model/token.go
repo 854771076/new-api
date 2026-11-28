@@ -12,19 +12,24 @@ import (
 )
 
 type Token struct {
-	Id                 int    `json:"id"`
-	UserId             int    `json:"user_id" gorm:"index"`
-	Key                string `json:"key" gorm:"type:varchar(128);uniqueIndex"`
-	Status             int    `json:"status" gorm:"default:1"`
-	Name               string `json:"name" gorm:"index" `
-	CreatedTime        int64  `json:"created_time" gorm:"bigint"`
-	AccessedTime       int64  `json:"accessed_time" gorm:"bigint"`
-	ExpiredTime        int64  `json:"expired_time" gorm:"bigint;default:-1"` // -1 means never expired
-	RemainQuota        int    `json:"remain_quota" gorm:"default:0"`
-	UnlimitedQuota     bool   `json:"unlimited_quota"`
-	ModelLimitsEnabled bool   `json:"model_limits_enabled"`
-	ModelLimits        string `json:"model_limits" gorm:"type:text"`
-	ConcurrencyLimit   int    `json:"concurrency_limit" gorm:"default:0"`
+	AppId              int             `json:"app_id" gorm:"index;<-:create"`
+	Id                 int             `json:"id"`
+	UserId             int             `json:"user_id" gorm:"index"`
+	Key                string          `json:"key" gorm:"type:varchar(128);uniqueIndex"`
+	Status             int             `json:"status" gorm:"default:1"`
+	Name               string          `json:"name" gorm:"index" `
+	CreatedTime        int64           `json:"created_time" gorm:"bigint"`
+	AccessedTime       int64           `json:"accessed_time" gorm:"bigint"`
+	ExpiredTime        int64           `json:"expired_time" gorm:"bigint;default:-1"` // -1 means never expired
+	RemainQuota        int             `json:"remain_quota" gorm:"default:0"`
+	UnlimitedQuota     bool            `json:"unlimited_quota"`
+	QuotaRuleId        int             `json:"quota_rule_id" gorm:"index;default:0"`
+	QuotaRule          *TokenQuotaRule `json:"quota_rule,omitempty" gorm:"-"`
+	QuotaRuleUsed      int64           `json:"quota_rule_used" gorm:"-"`
+	RotationStatus     string          `json:"rotation_status,omitempty" gorm:"-"`
+	ModelLimitsEnabled bool            `json:"model_limits_enabled"`
+	ModelLimits        string          `json:"model_limits" gorm:"type:text"`
+	ConcurrencyLimit   int             `json:"concurrency_limit" gorm:"default:0"`
 	// CSV: "model=limit,model=limit"
 	ConcurrencyLimitByModel string `json:"-" gorm:"type:text"`
 	// 哈希解码专用，不入库（镜像 UserBase.CacheSchema）：缺失旧哈希的并发字段
@@ -297,7 +302,7 @@ func GetTokenByKey(key string, fromDB bool) (token *Token, err error) {
 		// Don't return error - fall through to DB
 	}
 	token = &Token{}
-	if err = DB.Where(commonKeyCol+" = ?", key).First(token).Error; err != nil {
+	if err = DB.Where(map[string]any{"key": key}).First(token).Error; err != nil {
 		return nil, err
 	}
 	if common.RedisEnabled {

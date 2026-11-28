@@ -85,7 +85,8 @@ redis.call('HSET', KEYS[1],
   'Id', ARGV[2], 'Group', ARGV[3], 'Email', ARGV[4],
   'Status', ARGV[5], 'Role', ARGV[6], 'Username', ARGV[7],
   'Setting', ARGV[8], 'AuthVersion', ARGV[1], 'CacheSchema', ARGV[9],
-  'ConcurrencyLimit', ARGV[13], 'CacheExpiresAt', ARGV[14], 'CacheMAC', ARGV[15])
+  'ConcurrencyLimit', ARGV[13], 'CacheExpiresAt', ARGV[14], 'CacheMAC', ARGV[15],
+  'IdentitySource', ARGV[16], 'OwnerAppId', ARGV[17])
 if ARGV[10] == '1' and not string.match(redis.call('HGET', KEYS[1], 'Quota') or '', '^-?%d+$') then
   redis.call('HSET', KEYS[1], 'Quota', ARGV[11])
 end
@@ -94,12 +95,13 @@ return 1`
 	// ARGV layout: [1]=AuthVersion, [2..9]=identity fields + CacheSchema,
 	// [10]=includeQuota flag, [11]=Quota, [12]=TTL — all pinned in place;
 	// [13]=ConcurrencyLimit (USR-03 full rewrite on admin save, so a cache hit
-	// never serves a stale limit), [14]=CacheExpiresAt, [15]=CacheMAC.
+	// never serves a stale limit), [14]=CacheExpiresAt, [15]=CacheMAC,
+	// [16]=IdentitySource, [17]=OwnerAppId.
 	result, err := common.RDB.Eval(context.Background(), script,
 		[]string{getUserCacheKey(user.Id), getUserAuthFenceKey(user.Id), getUserAuthVersionKey(user.Id)},
 		user.AuthVersion, user.Id, user.Group, user.Email, user.Status, user.Role,
 		user.Username, user.Setting, user.CacheSchema, includeQuotaArg, user.Quota, ttl,
-		user.ConcurrencyLimit, user.CacheExpiresAt, mac,
+		user.ConcurrencyLimit, user.CacheExpiresAt, mac, user.IdentitySource, user.OwnerAppId,
 	).Int()
 	if err != nil {
 		return err

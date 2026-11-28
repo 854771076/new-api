@@ -640,7 +640,8 @@ func applyConcurrencyEdit(t *testing.T, userID int, limit int) {
 	t.Helper()
 	edit, err := GetUserById(userID, false)
 	require.NoError(t, err)
-	payload, err := common.Marshal(map[string]any{"concurrency_limit": limit})
+	edit.ConcurrencyLimit = limit
+	payload, err := common.Marshal(edit)
 	require.NoError(t, err)
 	require.NoError(t, common.Unmarshal(payload, edit))
 	require.NoError(t, edit.EditWithTx(DB, false))

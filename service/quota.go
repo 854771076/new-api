@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	kittypes "github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/types"
 
@@ -26,6 +28,40 @@ import (
 type TokenDetails struct {
 	TextTokens  int
 	AudioTokens int
+}
+
+func TokenQuotaRuleError(err error, lang string) error {
+	if errors.Is(err, model.ErrTokenQuotaNotStarted) || errors.Is(err, model.ErrTokenQuotaExpired) || errors.Is(err, model.ErrReservationSnapshotUnavailable) {
+		key, code := i18n.MsgTokenQuotaNotStarted, "rule_not_started"
+		if errors.Is(err, model.ErrTokenQuotaExpired) {
+			key, code = i18n.MsgTokenQuotaExpired, "rule_expired"
+		}
+		if errors.Is(err, model.ErrReservationSnapshotUnavailable) {
+			key, code = i18n.MsgReservationSnapshotUnavailable, "reservation_snapshot_unavailable"
+		}
+		return kittypes.NewErrorWithStatusCode(errors.New(i18n.Translate(lang, key)), kittypes.ErrorCode(code), http.StatusForbidden, kittypes.ErrOptionWithSkipRetry(), kittypes.ErrOptionWithNoRecordErrorLog())
+	}
+	if errors.Is(err, model.ErrTokenQuotaWindowDenied) {
+		return errors.New(i18n.Translate(lang, i18n.MsgTokenQuotaWindowDenied))
+	}
+	if errors.Is(err, model.ErrTokenQuotaExhausted) {
+		return errors.New(i18n.Translate(lang, i18n.MsgTokenQuotaExhausted))
+	}
+	return err
+}
+
+// Preserve stable rule reasons when a transport adds its own billing envelope.
+func TokenQuotaRuleErrorCode(err error) kittypes.ErrorCode {
+	if errors.Is(err, model.ErrTokenQuotaNotStarted) {
+		return "rule_not_started"
+	}
+	if errors.Is(err, model.ErrTokenQuotaExpired) {
+		return "rule_expired"
+	}
+	if errors.Is(err, model.ErrReservationSnapshotUnavailable) {
+		return "reservation_snapshot_unavailable"
+	}
+	return kittypes.ErrorCodePreConsumeTokenQuotaFailed
 }
 
 type QuotaInfo struct {
@@ -444,11 +480,35 @@ type postConsumeQuotaResult struct {
 }
 
 func PostConsumeQuota(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int, sendEmail bool) error {
-	_, err := postConsumeQuotaWithResult(relayInfo, quota, preConsumedQuota, sendEmail)
+	_, err := postConsumeQuotaWithResult(relayInfo, quota, preConsumedQuota, sendEmail, true)
 	return err
 }
 
-func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int, sendEmail bool) (result postConsumeQuotaResult, err error) {
+func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int, sendEmail, enforceRuleLimit bool) (result postConsumeQuotaResult, err error) {
+	var ruleReservation *relaycommon.TokenQuotaReservation
+	if quota > 0 && !relayInfo.IsPlayground {
+		if enforceRuleLimit {
+			ruleReservation, err = model.ReserveTokenQuotaRule(relayInfo.TokenId, int64(quota), true)
+		} else {
+			ruleReservation = relayInfo.TokenQuotaReservation
+			if ruleReservation == nil {
+				ruleReservation, err = model.ReserveTokenQuotaRule(relayInfo.TokenId, 0, false)
+			}
+			if err == nil {
+				err = model.AdjustTokenQuotaRuleUsage(ruleReservation, int64(quota), false)
+			}
+		}
+		if err != nil {
+			return result, TokenQuotaRuleError(err, relayInfo.UserSetting.Language)
+		}
+		defer func() {
+			if !result.FundingApplied && ruleReservation != nil {
+				if rollbackErr := model.AdjustTokenQuotaRuleUsage(ruleReservation, -int64(quota), false); rollbackErr != nil {
+					common.SysError(common.LogText("failed to roll back quota rule: %s", rollbackErr))
+				}
+			}
+		}()
+	}
 
 	// 1) Consume from wallet quota OR subscription item
 	if relayInfo != nil && relayInfo.BillingSource == BillingSourceSubscription {
@@ -480,6 +540,9 @@ func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, pre
 		}
 	}
 	result.FundingApplied = true
+	if ruleReservation != nil {
+		relayInfo.TokenQuotaReservation = ruleReservation
+	}
 
 	if !relayInfo.IsPlayground {
 		if quota > 0 {
@@ -491,6 +554,11 @@ func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, pre
 			return result, err
 		}
 		result.TokenApplied = true
+	}
+	if quota < 0 {
+		if err := model.AdjustTokenQuotaRuleUsage(relayInfo.TokenQuotaReservation, int64(quota), false); err != nil {
+			return result, err
+		}
 	}
 
 	if sendEmail {

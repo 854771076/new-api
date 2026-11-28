@@ -62,7 +62,8 @@ func TestAuthCacheIntegrityDatabaseMatrix(t *testing.T) {
 			useUserCacheMiniRedis(t)
 
 			user := User{Username: "cache-integrity-user", AffCode: "cache-int", Role: common.RoleCommonUser,
-				Status: common.UserStatusEnabled, AuthVersion: 1, Group: "default", Quota: 100}
+				Status: common.UserStatusEnabled, AuthVersion: 1, Group: "default", Quota: 100,
+				IdentitySource: UserSourceProxy, OwnerAppId: 19, ConcurrencyLimit: 3}
 			require.NoError(t, DB.Create(&user).Error)
 			t.Cleanup(func() { assert.NoError(t, db.Unscoped().Delete(&user).Error) })
 			require.NoError(t, populateUserCache(user))
@@ -75,6 +76,7 @@ func TestAuthCacheIntegrityDatabaseMatrix(t *testing.T) {
 					{"Role": common.RoleRootUser},
 					{"AuthVersion": 99, "Status": common.UserStatusDisabled},
 					{"Group": "admin", "Setting": `{"language":"evil"}`},
+					{"IdentitySource": "platform", "OwnerAppId": 20, "ConcurrencyLimit": 0},
 				} {
 					require.NoError(t, common.RDB.HSet(t.Context(), getUserCacheKey(user.Id), fields).Err())
 					_, err := cacheGetUserBase(user.Id)
@@ -88,6 +90,9 @@ func TestAuthCacheIntegrityDatabaseMatrix(t *testing.T) {
 					assert.Equal(t, user.Role, loaded.Role)
 					assert.Equal(t, user.Group, loaded.Group)
 					assert.Equal(t, user.Status, loaded.Status)
+					assert.Equal(t, user.IdentitySource, loaded.IdentitySource)
+					assert.Equal(t, user.OwnerAppId, loaded.OwnerAppId)
+					assert.Equal(t, user.ConcurrencyLimit, loaded.ConcurrencyLimit)
 					cached, err := cacheGetUserBase(user.Id)
 					require.NoError(t, err)
 					assert.Equal(t, 30, cached.Quota)
@@ -105,7 +110,8 @@ func TestAuthCacheIntegrityDatabaseMatrix(t *testing.T) {
 			allowIPs := "192.168.0.0/16"
 			token := Token{UserId: user.Id, Key: "cache-integrity-token", Status: common.TokenStatusEnabled,
 				ExpiredTime: -1, RemainQuota: 100, ModelLimitsEnabled: true, ModelLimits: "allowed-model",
-				AllowIps: &allowIPs, Group: "auto", AutoGroups: `["default"]`}
+				AllowIps: &allowIPs, Group: "auto", AutoGroups: `["default"]`, AppId: 19,
+				ConcurrencyLimit: 3, ConcurrencyLimitByModel: "allowed-model=2"}
 			require.NoError(t, DB.Create(&token).Error)
 			t.Cleanup(func() { assert.NoError(t, db.Unscoped().Delete(&token).Error) })
 			_, err = GetTokenByKey(token.Key, false)
@@ -117,6 +123,7 @@ func TestAuthCacheIntegrityDatabaseMatrix(t *testing.T) {
 			t.Run("token_identity_and_permissions", func(t *testing.T) {
 				for _, fields := range []map[string]any{
 					{"UserId": user.Id + 1},
+					{"AppId": 20, "ConcurrencyLimit": 0, "ConcurrencyLimitByModel": ""},
 					{"UnlimitedQuota": "true", "AllowUserQuotaQuery": "true"},
 					{"ModelLimitsEnabled": "false", "ModelLimits": "", "AllowIps": ""},
 					{"Group": "privileged", "AutoGroups": `["privileged"]`, "CrossGroupRetry": "true"},
@@ -132,6 +139,9 @@ func TestAuthCacheIntegrityDatabaseMatrix(t *testing.T) {
 					cached, err := cacheGetTokenByKey(token.Key)
 					require.NoError(t, err)
 					assert.Equal(t, token.UserId, cached.UserId)
+					assert.Equal(t, token.AppId, cached.AppId)
+					assert.Equal(t, token.ConcurrencyLimit, cached.ConcurrencyLimit)
+					assert.Equal(t, token.ConcurrencyLimitByModel, cached.ConcurrencyLimitByModel)
 					assert.False(t, cached.UnlimitedQuota)
 					assert.False(t, cached.AllowUserQuotaQuery)
 					assert.True(t, cached.ModelLimitsEnabled)

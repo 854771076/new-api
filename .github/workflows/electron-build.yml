@@ -60,6 +60,8 @@ jobs:
       - name: Build SDKs
         working-directory: sdk
         run: bun install --frozen-lockfile && bun run build
+      - name: Package CLI and skills
+        run: go run ./cmd/newapi-cli-assets "$(git describe --tags)"
 
       - name: Build Go binary (Windows)
         if: runner.os == 'Windows'

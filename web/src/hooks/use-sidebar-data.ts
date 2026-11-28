@@ -92,6 +92,11 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             icon: Key,
           },
           {
+            title: t('Quota management'),
+            url: '/quota-rules',
+            icon: Wallet,
+          },
+          {
             title: t('Usage Logs'),
             url: '/usage-logs/common',
             icon: FileText,
@@ -114,6 +119,11 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
         id: 'personal',
         title: t('Personal'),
         items: [
+          {
+            title: t('App marketplace'),
+            url: '/apps',
+            icon: AppWindow,
+          },
           {
             title: t('Wallet'),
             url: '/wallet',

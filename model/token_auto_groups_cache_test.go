@@ -82,6 +82,7 @@ func TestTokenCache_ConcurrencyFieldsRoundTrip(t *testing.T) {
 	token := Token{
 		Id:                      43,
 		UserId:                  7,
+		AppId:                   19,
 		Key:                     "token-concurrency-roundtrip-key",
 		Name:                    "concurrency-cache",
 		Group:                   "auto",
@@ -94,7 +95,7 @@ func TestTokenCache_ConcurrencyFieldsRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 3, cached.ConcurrencyLimit)
 	assert.Equal(t, "gpt-4o=2,gpt-4o-mini=1", cached.ConcurrencyLimitByModel)
-	assert.Equal(t, 1, cached.CacheSchema, "round-trip must carry tokenCacheSchemaVersion=1")
+	assert.Equal(t, token.AppId, cached.AppId, "App ownership must survive alongside concurrency limits")
 }
 
 // TestTokenCache_RejectsStaleSchemaHash 钉住 schema 完整性门：部署瞬间的

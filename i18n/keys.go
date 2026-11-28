@@ -36,6 +36,11 @@ const (
 	MsgDistributorInvalidParseModel            = "distributor.invalid_request_parse_model"
 
 	MsgQuotaUserInsufficient             = "quota.user_insufficient"
+	MsgTokenQuotaWindowDenied            = "quota.token_window_denied"
+	MsgTokenQuotaExhausted               = "quota.token_period_exhausted"
+	MsgTokenQuotaNotStarted              = "quota.token_rule_not_started"
+	MsgTokenQuotaExpired                 = "quota.token_rule_expired"
+	MsgReservationSnapshotUnavailable    = "quota.reservation_snapshot_unavailable"
 	MsgQuotaPreConsumeInsufficient       = "quota.pre_consume_insufficient"
 	MsgQuotaSubscriptionInsufficient     = "quota.subscription_insufficient"
 	MsgRelayModelPriceNotConfigured      = "relay.model_price_not_configured"

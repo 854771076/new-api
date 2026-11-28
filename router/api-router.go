@@ -5,6 +5,7 @@ import (
 
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/pkg/cliassets"
 	"github.com/QuantumNous/new-api/service/authz"
 
 	// Import oauth package to register providers via init()
@@ -21,6 +22,7 @@ func SetApiRouter(router *gin.Engine) {
 	apiRouter.Use(middleware.AccessTokenAudit())
 	apiRouter.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	apiRouter.Use(middleware.GlobalAPIRateLimit())
+	cliassets.Register(apiRouter)
 	anonymousRequestBodyLimit := middleware.AnonymousRequestBodyLimit()
 	{
 		apiRouter.GET("/setup", controller.GetSetup)
@@ -29,6 +31,7 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/uptime/status", controller.GetUptimeKumaStatus)
 		apiRouter.GET("/models", middleware.UserAuth(), controller.DashboardListModels)
 		apiRouter.GET("/status/test", middleware.AdminAuth(), controller.TestStatus)
+		apiRouter.GET("/app-marketplace", controller.GetAppMarketplace)
 		apiRouter.GET("/notice", controller.GetNotice)
 		apiRouter.GET("/user-agreement", controller.GetUserAgreement)
 		apiRouter.GET("/privacy-policy", controller.GetPrivacyPolicy)
@@ -95,6 +98,13 @@ func SetApiRouter(router *gin.Engine) {
 			selfRoute := userRoute.Group("/")
 			selfRoute.Use(middleware.DisableCache(), middleware.UserAuth())
 			{
+				selfRoute.GET("/self/apps", controller.SelfAppAccessList)
+				selfRoute.GET("/self/app-catalog", controller.SelfAppCatalog)
+				selfRoute.GET("/self/orders", controller.ScopedAppOrderList)
+				selfRoute.GET("/self/wallet", controller.SelfAppWallet)
+				selfRoute.POST("/self/app-topup-preview", controller.ScopedAppTopupPreview)
+				selfRoute.POST("/self/app-checkout", controller.ScopedAppCheckout)
+				selfRoute.GET("/self/orders/:order_id", controller.ScopedAppOrder)
 				selfRoute.GET("/sessions", middleware.DisableCache(), controller.GetLoginSessions)
 				selfRoute.DELETE("/sessions/:sid", middleware.DisableCache(), controller.DeleteLoginSession)
 				selfRoute.POST("/sessions/revoke-others", middleware.DisableCache(), controller.RevokeOtherLoginSessions)
@@ -308,6 +318,11 @@ func SetApiRouter(router *gin.Engine) {
 			tokenRoute.GET("/", controller.GetAllTokens)
 			tokenRoute.GET("/search", middleware.SearchRateLimit(), controller.SearchTokens)
 			tokenRoute.GET("/auto-groups", controller.GetTokenAutoGroups)
+			tokenRoute.GET("/quota_rules", controller.ListTokenQuotaRules)
+			tokenRoute.POST("/quota_rules", controller.SaveTokenQuotaRule)
+			tokenRoute.PUT("/quota_rules/:id", controller.SaveTokenQuotaRule)
+			tokenRoute.DELETE("/quota_rules/:id", controller.DeleteTokenQuotaRule)
+			tokenRoute.PUT("/:id/quota_rule", controller.BindTokenQuotaRule)
 			tokenRoute.GET("/:id", controller.GetToken)
 			tokenRoute.POST("/:id/key", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.GetTokenKey)
 			tokenRoute.POST("/", middleware.DisableCache(), controller.AddToken)

@@ -362,6 +362,8 @@ func migrateDB() error {
 	err := DB.AutoMigrate(
 		&Channel{},
 		&Token{},
+		&TokenQuotaRule{},
+		&TokenQuotaRuleUsage{},
 		&User{},
 		&UserSession{},
 		&AuthFlow{},
@@ -400,6 +402,9 @@ func migrateDB() error {
 		&AppProduct{},
 		&AppProductOrder{},
 		&UserAppWallet{},
+		&AppProxyIdentity{},
+		&AppKeyOperation{},
+		&AppCheckout{},
 		&OAuthAuthorizationCode{},
 		&OAuthRefreshToken{},
 		&OAuthConsent{},

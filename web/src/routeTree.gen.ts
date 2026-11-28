@@ -27,8 +27,10 @@ import { Route as errors404RouteImport } from './routes/(errors)/404'
 import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedChat2linkRouteImport } from './routes/_authenticated/chat2link'
+import { Route as AuthenticatedQuotaRulesRouteImport } from './routes/_authenticated/quota-rules'
 import { Route as AuthenticatedSystemSettingsRouteRouteImport } from './routes/_authenticated/system-settings/route'
 import { Route as AboutIndexRouteImport } from './routes/about/index'
+import { Route as AppsIndexRouteImport } from './routes/apps/index'
 import { Route as OauthProviderRouteImport } from './routes/oauth/$provider'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as PricingIndexRouteImport } from './routes/pricing/index'
@@ -166,6 +168,11 @@ const AuthenticatedChat2linkRoute = AuthenticatedChat2linkRouteImport.update({
   path: '/chat2link',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedQuotaRulesRoute = AuthenticatedQuotaRulesRouteImport.update({
+  id: '/quota-rules',
+  path: '/quota-rules',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedSystemSettingsRouteRoute =
   AuthenticatedSystemSettingsRouteRouteImport.update({
     id: '/system-settings',
@@ -175,6 +182,11 @@ const AuthenticatedSystemSettingsRouteRoute =
 const AboutIndexRoute = AboutIndexRouteImport.update({
   id: '/about/',
   path: '/about/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppsIndexRoute = AppsIndexRouteImport.update({
+  id: '/apps/',
+  path: '/apps/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthProviderRoute = OauthProviderRouteImport.update({
@@ -474,9 +486,11 @@ export interface FileRoutesByFullPath {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
+  '/quota-rules': typeof AuthenticatedQuotaRulesRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/about/': typeof AboutIndexRoute
+  '/apps/': typeof AppsIndexRoute
   '/pricing/': typeof PricingIndexRoute
   '/rankings/': typeof RankingsIndexRoute
   '/setup/': typeof SetupIndexRoute
@@ -541,9 +555,11 @@ export interface FileRoutesByTo {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
+  '/quota-rules': typeof AuthenticatedQuotaRulesRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/about': typeof AboutIndexRoute
+  '/apps': typeof AppsIndexRoute
   '/pricing': typeof PricingIndexRoute
   '/rankings': typeof RankingsIndexRoute
   '/setup': typeof SetupIndexRoute
@@ -612,9 +628,11 @@ export interface FileRoutesById {
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
   '/_authenticated/chat2link': typeof AuthenticatedChat2linkRoute
+  '/_authenticated/quota-rules': typeof AuthenticatedQuotaRulesRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/about/': typeof AboutIndexRoute
+  '/apps/': typeof AppsIndexRoute
   '/pricing/': typeof PricingIndexRoute
   '/rankings/': typeof RankingsIndexRoute
   '/setup/': typeof SetupIndexRoute
@@ -682,9 +700,11 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
+    | '/quota-rules'
     | '/oauth/$provider'
     | '/oauth/consent'
     | '/about/'
+    | '/apps/'
     | '/pricing/'
     | '/rankings/'
     | '/setup/'
@@ -749,9 +769,11 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
+    | '/quota-rules'
     | '/oauth/$provider'
     | '/oauth/consent'
     | '/about'
+    | '/apps'
     | '/pricing'
     | '/rankings'
     | '/setup'
@@ -819,9 +841,11 @@ export interface FileRouteTypes {
     | '/(errors)/500'
     | '/(errors)/503'
     | '/_authenticated/chat2link'
+    | '/_authenticated/quota-rules'
     | '/oauth/$provider'
     | '/oauth/consent'
     | '/about/'
+    | '/apps/'
     | '/pricing/'
     | '/rankings/'
     | '/setup/'
@@ -884,6 +908,7 @@ export interface RootRouteChildren {
   OauthProviderRoute: typeof OauthProviderRoute
   OauthConsentRoute: typeof OauthConsentRoute
   AboutIndexRoute: typeof AboutIndexRoute
+  AppsIndexRoute: typeof AppsIndexRoute
   PricingIndexRoute: typeof PricingIndexRoute
   RankingsIndexRoute: typeof RankingsIndexRoute
   SetupIndexRoute: typeof SetupIndexRoute
@@ -1018,6 +1043,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedChat2linkRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/quota-rules': {
+      id: '/_authenticated/quota-rules'
+      path: '/quota-rules'
+      fullPath: '/quota-rules'
+      preLoaderRoute: typeof AuthenticatedQuotaRulesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/system-settings': {
       id: '/_authenticated/system-settings'
       path: '/system-settings'
@@ -1030,6 +1062,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about/'
       preLoaderRoute: typeof AboutIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/apps/': {
+      id: '/apps/'
+      path: '/apps'
+      fullPath: '/apps/'
+      preLoaderRoute: typeof AppsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/$provider': {
@@ -1463,6 +1502,7 @@ const AuthenticatedSystemSettingsRouteRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
+  AuthenticatedQuotaRulesRoute: typeof AuthenticatedQuotaRulesRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedCliAuthorizeRoute: typeof AuthenticatedCliAuthorizeRoute
   AuthenticatedDashboardSectionRoute: typeof AuthenticatedDashboardSectionRoute
@@ -1493,6 +1533,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemSettingsRouteRoute:
     AuthenticatedSystemSettingsRouteRouteWithChildren,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
+  AuthenticatedQuotaRulesRoute: AuthenticatedQuotaRulesRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
   AuthenticatedCliAuthorizeRoute: AuthenticatedCliAuthorizeRoute,
   AuthenticatedDashboardSectionRoute: AuthenticatedDashboardSectionRoute,
@@ -1537,6 +1578,7 @@ const rootRouteChildren: RootRouteChildren = {
   OauthProviderRoute: OauthProviderRoute,
   OauthConsentRoute: OauthConsentRoute,
   AboutIndexRoute: AboutIndexRoute,
+  AppsIndexRoute: AppsIndexRoute,
   PricingIndexRoute: PricingIndexRoute,
   RankingsIndexRoute: RankingsIndexRoute,
   SetupIndexRoute: SetupIndexRoute,

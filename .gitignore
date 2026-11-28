@@ -78,3 +78,5 @@ go.work.sum
 
 # 本地排查用草稿目录：含临时网关令牌（.scratch/gw_key.txt），禁止入库
 /.scratch/
+/pkg/cliassets/dist/*
+!/pkg/cliassets/dist/unbuilt.json

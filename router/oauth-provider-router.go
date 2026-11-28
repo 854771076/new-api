@@ -54,9 +54,13 @@ func registerOAuthProviderRoutes(router *gin.Engine) {
 
 	// UserInfo requires a valid access token.
 	oauth.GET("/userinfo", rateLimit, controller.OAuthUserInfo)
+	oauth.GET("/wallet", rateLimit, controller.OAuthAppWallet)
+	oauth.GET("/orders", rateLimit, controller.OAuthAppOrderList)
+	oauth.GET("/orders/:order_id", rateLimit, controller.OAuthAppOrder)
 
 	// Top-up checkout requires a valid access token with the api:write scope.
 	oauth.POST("/topup/checkout", rateLimit, controller.OAuthTopupCheckout)
+	oauth.POST("/topup/preview", rateLimit, controller.OAuthAppTopupPreview)
 
 	// App-scoped purchase endpoints. Reads require api:read; checkouts require
 	// api:write, both enforced by the handlers from the access token.
@@ -64,7 +68,13 @@ func registerOAuthProviderRoutes(router *gin.Engine) {
 	oauth.POST("/subscription/checkout", rateLimit, controller.OAuthSubscriptionCheckout)
 	oauth.GET("/products", rateLimit, controller.OAuthProductList)
 	oauth.POST("/products/checkout", rateLimit, controller.OAuthProductCheckout)
-	oauth.GET("/orders/:kind/:order_id", rateLimit, controller.OAuthOrderStatus)
+	// Gin requires the same wildcard name at the shared first path segment.
+	// Preserve the SDK's kind/id URL alongside the canonical single-id route.
+	oauth.GET("/orders/:order_id/:legacy_order_id", rateLimit, func(c *gin.Context) {
+		kind, orderID := c.Param("order_id"), c.Param("legacy_order_id")
+		c.Params = gin.Params{{Key: "kind", Value: kind}, {Key: "order_id", Value: orderID}}
+		controller.OAuthOrderStatus(c)
+	})
 
 	// Logs list requires a valid access token with the api:read scope.
 	oauth.GET("/logs", rateLimit, controller.OAuthLogsList)

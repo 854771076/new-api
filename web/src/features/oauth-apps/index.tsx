@@ -1,12 +1,33 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ChangeEvent, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CopyButton } from '@/components/copy-button'
+import { Dialog as AppDialog } from '@/components/dialog'
 import { ErrorState } from '@/components/error-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -17,7 +38,17 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatNumber } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 
 import {
@@ -33,6 +64,7 @@ export function OAuthAppsPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
 
+  const [modeFilter, setModeFilter] = useState('all')
   const [createOpen, setCreateOpen] = useState(false)
   const [editApp, setEditApp] = useState<OAuthApp | null>(null)
   const [secretRecoveryApp, setSecretRecoveryApp] = useState<OAuthApp | null>(
@@ -62,11 +94,13 @@ export function OAuthAppsPage() {
     mutationFn: createOAuthApp,
     onSuccess: (res) => {
       toast.success(t('App created'))
-      setSecretApp({
-        name: res.data.name,
-        secret: res.client_secret,
-        publicClient: res.data.public_client,
-      })
+      if (res.data.oauth_enabled !== false) {
+        setSecretApp({
+          name: res.data.name,
+          secret: res.client_secret ?? '',
+          publicClient: res.data.public_client,
+        })
+      }
       setCreateOpen(false)
       queryClient.invalidateQueries({ queryKey: ['oauth-apps'] })
     },
@@ -105,7 +139,9 @@ export function OAuthAppsPage() {
     onSuccess: async (res, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['oauth-apps'] })
       if (
-        variables.app.public_client &&
+        (variables.app.public_client ||
+          res.data?.client_secret_configured === false) &&
+        variables.data.oauth_enabled !== false &&
         variables.data.public_client === false
       ) {
         const savedApp = res.data ?? { ...variables.app, ...variables.data }
@@ -144,7 +180,27 @@ export function OAuthAppsPage() {
         <Button onClick={() => setCreateOpen(true)}>{t('Create App')}</Button>
       </div>
 
-      <div className='rounded-md border'>
+      <Select
+        value={modeFilter}
+        onValueChange={(value) => setModeFilter(value ?? 'all')}
+        items={[
+          { value: 'all', label: t('All integration modes') },
+          { value: 'proxy', label: t('API key proxy') },
+          { value: 'oauth', label: t('OAuth login') },
+          { value: 'dual', label: t('Dual mode') },
+        ]}
+      >
+        <SelectTrigger className='w-52' aria-label={t('Integration mode')}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value='all'>{t('All integration modes')}</SelectItem>
+          <SelectItem value='proxy'>{t('API key proxy')}</SelectItem>
+          <SelectItem value='oauth'>{t('OAuth login')}</SelectItem>
+          <SelectItem value='dual'>{t('Dual mode')}</SelectItem>
+        </SelectContent>
+      </Select>
+      <div className='overflow-x-auto rounded-md border'>
         {isError ? (
           <ErrorState
             title={t('Failed to load OAuth apps')}
@@ -183,98 +239,122 @@ export function OAuthAppsPage() {
                   </td>
                 </tr>
               )}
-              {apps?.map((app) => (
-                <tr key={app.id} className='border-b last:border-0'>
-                  <td className='px-4 py-3 font-medium'>
-                    <div className='flex items-center gap-2'>
-                      {app.logo_url ? (
-                        <img
-                          src={app.logo_url}
-                          alt=''
-                          className='size-6 shrink-0 rounded border object-contain'
-                        />
-                      ) : null}
-                      {app.name}
-                      {app.public_client && (
-                        <Badge variant='secondary'>{t('Public Client')}</Badge>
-                      )}
-                    </div>
-                  </td>
-                  <td className='px-4 py-3'>
-                    <code className='text-xs'>{app.client_id}</code>
-                  </td>
-                  <td className='px-4 py-3'>
-                    <div className='flex flex-wrap gap-1'>
-                      {app.scopes.map((s) => (
-                        <span
-                          key={s}
-                          className='bg-muted rounded px-1.5 py-0.5 text-xs'
-                        >
-                          {s}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className='px-4 py-3'>
-                    <span
-                      className={
-                        app.status === OAUTH_APP_STATUS.ENABLED
-                          ? 'text-green-600'
-                          : 'text-red-600'
-                      }
-                    >
-                      {app.status === OAUTH_APP_STATUS.ENABLED
-                        ? t('Enabled')
-                        : t('Disabled')}
-                    </span>
-                  </td>
-                  <td className='px-4 py-3'>
-                    <div className='flex gap-2'>
-                      <Button
-                        variant='outline'
-                        size='sm'
-                        disabled={
-                          updateMutation.isPending || rotateMutation.isPending
+              {apps
+                ?.filter((app) => {
+                  if (modeFilter === 'proxy') {
+                    return app.api_key_enabled && app.oauth_enabled === false
+                  }
+                  if (modeFilter === 'oauth') {
+                    return !app.api_key_enabled && app.oauth_enabled !== false
+                  }
+                  if (modeFilter === 'dual') {
+                    return app.api_key_enabled && app.oauth_enabled !== false
+                  }
+                  return true
+                })
+                .map((app) => (
+                  <tr key={app.id} className='border-b last:border-0'>
+                    <td className='px-4 py-3 font-medium'>
+                      <div className='flex items-center gap-2'>
+                        {app.logo_url ? (
+                          <img
+                            src={app.logo_url}
+                            alt=''
+                            className='size-6 shrink-0 rounded border object-contain'
+                          />
+                        ) : null}
+                        {app.name}
+                        {app.api_key_enabled && (
+                          <Badge variant='outline'>{t('API key proxy')}</Badge>
+                        )}
+                        {app.oauth_enabled !== false && (
+                          <Badge variant='outline'>{t('OAuth login')}</Badge>
+                        )}
+                        {app.oauth_enabled !== false && app.public_client && (
+                          <Badge variant='secondary'>
+                            {t('Public Client')}
+                          </Badge>
+                        )}
+                      </div>
+                    </td>
+                    <td className='px-4 py-3'>
+                      <code className='text-xs'>{app.client_id}</code>
+                    </td>
+                    <td className='px-4 py-3'>
+                      <div className='flex flex-wrap gap-1'>
+                        {app.scopes.map((s) => (
+                          <span
+                            key={s}
+                            className='bg-muted rounded px-1.5 py-0.5 text-xs'
+                          >
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className='px-4 py-3'>
+                      <span
+                        className={
+                          app.status === OAUTH_APP_STATUS.ENABLED
+                            ? 'text-green-600'
+                            : 'text-red-600'
                         }
-                        onClick={() => {
-                          setSecretRecoveryApp(null)
-                          setEditApp(app)
-                        }}
                       >
-                        {t('Edit')}
-                      </Button>
-                      {!app.public_client && (
+                        {app.status === OAUTH_APP_STATUS.ENABLED
+                          ? t('Enabled')
+                          : t('Disabled')}
+                      </span>
+                    </td>
+                    <td className='px-4 py-3'>
+                      <div className='flex gap-2'>
                         <Button
                           variant='outline'
                           size='sm'
                           disabled={
-                            rotateMutation.isPending || updateMutation.isPending
+                            updateMutation.isPending || rotateMutation.isPending
                           }
-                          onClick={() => rotateMutation.mutate({ app })}
+                          onClick={() => {
+                            setSecretRecoveryApp(null)
+                            setEditApp(app)
+                          }}
                         >
-                          {t('Rotate Secret')}
+                          {t('Edit')}
                         </Button>
-                      )}
-                      <Button
-                        variant='destructive'
-                        size='sm'
-                        disabled={deleteMutation.isPending}
-                        onClick={() => {
-                          if (
-                            confirm(
-                              t('Delete this app? All tokens will be revoked.')
-                            )
-                          ) {
-                            deleteMutation.mutate(app.id)
-                          }
-                        }}
-                      >
-                        {t('Delete')}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {app.oauth_enabled !== false && !app.public_client && (
+                          <Button
+                            variant='outline'
+                            size='sm'
+                            disabled={
+                              rotateMutation.isPending ||
+                              updateMutation.isPending
+                            }
+                            onClick={() => rotateMutation.mutate({ app })}
+                          >
+                            {t('Rotate Secret')}
+                          </Button>
+                        )}
+                        <Button
+                          variant='destructive'
+                          size='sm'
+                          disabled={deleteMutation.isPending}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                t(
+                                  'Delete this app? All tokens will be revoked.'
+                                )
+                              )
+                            ) {
+                              deleteMutation.mutate(app.id)
+                            }
+                          }}
+                        >
+                          {t('Delete')}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         )}
@@ -351,6 +431,15 @@ export function OAuthAppsPage() {
 }
 
 interface AppFormData {
+  proxy_issuer: string
+  api_key_enabled: boolean
+  oauth_enabled: boolean
+  quota_per_credit: number | null
+  marketplace_visible: boolean
+  marketplace_description: string
+  marketplace_url: string
+  marketplace_sort: number
+
   name: string
   logo_url: string
   redirect_uris: string[]
@@ -401,7 +490,37 @@ function AppForm({
   submitLabel: string
   loading: boolean
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const [proxyIssuer, setProxyIssuer] = useState(
+    defaultValues?.proxy_issuer ?? ''
+  )
+  const [apiKeyEnabled, setAPIKeyEnabled] = useState(
+    defaultValues?.api_key_enabled ?? !defaultValues
+  )
+  const [oauthEnabled, setOAuthEnabled] = useState(
+    defaultValues?.oauth_enabled ?? !!defaultValues
+  )
+  const [creditRatio, setCreditRatio] = useState(
+    defaultValues?.quota_per_credit?.toString() ?? ''
+  )
+  const [marketplaceVisible, setMarketplaceVisible] = useState(
+    defaultValues?.marketplace_visible ?? false
+  )
+  const [marketplaceDescription, setMarketplaceDescription] = useState(
+    defaultValues?.marketplace_description ?? ''
+  )
+  const [marketplaceURL, setMarketplaceURL] = useState(
+    defaultValues?.marketplace_url ?? ''
+  )
+  const [marketplaceSort, setMarketplaceSort] = useState(
+    defaultValues?.marketplace_sort ?? 0
+  )
+  const [pendingData, setPendingData] = useState<AppFormData | null>(null)
+  const fieldID = useId()
+  const ratio = creditRatio.trim() === '' ? null : Number(creditRatio)
+  const ratioValid =
+    ratio === null || (Number.isSafeInteger(ratio) && ratio > 0)
   const [name, setName] = useState(defaultValues?.name ?? '')
   const [logoUrl, setLogoUrl] = useState(defaultValues?.logo_url ?? '')
   const [logoError, setLogoError] = useState('')
@@ -450,7 +569,16 @@ function AppForm({
 
   const handleSubmit = () => {
     if (loading) return
-    onSubmit({
+    if (!ratioValid || (!apiKeyEnabled && !oauthEnabled)) return
+    const data: AppFormData = {
+      proxy_issuer: proxyIssuer.trim(),
+      api_key_enabled: apiKeyEnabled,
+      oauth_enabled: oauthEnabled,
+      quota_per_credit: ratio,
+      marketplace_visible: marketplaceVisible,
+      marketplace_description: marketplaceDescription.trim(),
+      marketplace_url: marketplaceURL.trim(),
+      marketplace_sort: marketplaceSort,
       name,
       logo_url: logoUrl,
       redirect_uris: redirectUris
@@ -464,173 +592,366 @@ function AppForm({
       scopes,
       public_client: publicClient,
       waffo_pancake_return_url: waffoPancakeReturnUrl.trim(),
-    })
+    }
+    if (defaultValues && ratio !== (defaultValues.quota_per_credit ?? null)) {
+      setPendingData(data)
+      return
+    }
+    onSubmit(data)
   }
 
   return (
-    <div className='space-y-4'>
-      <div>
-        <Label htmlFor={logoInputId} className='mb-1 block text-sm font-medium'>
-          {t('App Logo')}
-        </Label>
-        <div className='flex items-center gap-3'>
-          {logoUrl ? (
-            <img
-              src={logoUrl}
-              alt=''
-              className='bg-background size-12 shrink-0 rounded-md border object-contain'
-            />
-          ) : (
-            <div
-              aria-hidden='true'
-              className='bg-muted flex size-12 shrink-0 items-center justify-center rounded-md border text-lg font-semibold'
-            >
-              {(name || '?').slice(0, 1).toUpperCase()}
-            </div>
-          )}
-          <input
-            id={logoInputId}
-            ref={logoInputRef}
-            type='file'
-            accept={LOGO_TYPES.join(',')}
-            className='sr-only'
-            disabled={loading}
-            onChange={handleLogoChange}
-          />
-          <Button
-            type='button'
-            variant='outline'
-            size='sm'
-            disabled={loading}
-            onClick={() => logoInputRef.current?.click()}
+    <div className='min-w-0 space-y-6'>
+      <fieldset className='grid min-w-0 gap-4 sm:grid-cols-2'>
+        <legend className='mb-4 text-sm font-semibold'>
+          {t('Basic information')}
+        </legend>
+        <div>
+          <Label
+            htmlFor={logoInputId}
+            className='mb-1 block text-sm font-medium'
           >
-            {t('Upload')}
-          </Button>
-          {logoUrl ? (
+            {t('App Logo')}
+          </Label>
+          <div className='flex items-center gap-3'>
+            {logoUrl ? (
+              <img
+                src={logoUrl}
+                alt=''
+                className='bg-background size-12 shrink-0 rounded-md border object-contain'
+              />
+            ) : (
+              <div
+                aria-hidden='true'
+                className='bg-muted flex size-12 shrink-0 items-center justify-center rounded-md border text-lg font-semibold'
+              >
+                {(name || '?').slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <input
+              id={logoInputId}
+              ref={logoInputRef}
+              type='file'
+              accept={LOGO_TYPES.join(',')}
+              className='sr-only'
+              disabled={loading}
+              onChange={handleLogoChange}
+            />
             <Button
               type='button'
-              variant='ghost'
+              variant='outline'
               size='sm'
               disabled={loading}
-              onClick={() => {
-                setLogoUrl('')
-                setLogoError('')
-              }}
+              onClick={() => logoInputRef.current?.click()}
             >
-              {t('Remove')}
+              {t('Upload')}
             </Button>
+            {logoUrl ? (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                disabled={loading}
+                onClick={() => {
+                  setLogoUrl('')
+                  setLogoError('')
+                }}
+              >
+                {t('Remove')}
+              </Button>
+            ) : null}
+          </div>
+          {logoError ? (
+            <p className='text-destructive mt-1 text-xs'>{logoError}</p>
           ) : null}
         </div>
-        {logoError ? (
-          <p className='text-destructive mt-1 text-xs'>{logoError}</p>
-        ) : null}
-      </div>
-      <div>
-        <label className='mb-1 block text-sm font-medium'>
-          {t('App Name')}
-        </label>
-        <Input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder='My App'
-          disabled={loading}
-        />
-      </div>
-      <div>
-        <label className='mb-1 block text-sm font-medium'>
-          {t('Payment return URL (Waffo Pancake)')}
-        </label>
-        <Input
-          value={waffoPancakeReturnUrl}
-          onChange={(e) => setWaffoPancakeReturnUrl(e.target.value)}
-          placeholder='https://example.com/payment/return'
-          disabled={loading}
-        />
-        <p className='text-muted-foreground mt-1 text-xs'>
-          {t('Leave empty to use the global return URL')}
-        </p>
-      </div>
-      <div>
-        <label className='mb-1 block text-sm font-medium'>
-          {t('Redirect URIs (one per line)')}
-        </label>
-        <textarea
-          className='w-full rounded-md border p-2 text-sm'
-          rows={3}
-          value={redirectUris}
-          onChange={(e) => setRedirectUris(e.target.value)}
-          placeholder='https://api.example.com/oauth/callback'
-          disabled={loading}
-        />
-      </div>
-      <div>
-        <label className='mb-1 block text-sm font-medium'>
-          {t('Post-Logout Redirect URIs (one per line)')}
-        </label>
-        <textarea
-          className='w-full rounded-md border p-2 text-sm'
-          rows={2}
-          value={postLogoutUris}
-          onChange={(e) => setPostLogoutUris(e.target.value)}
-          placeholder='https://example.com/logout-done'
-          disabled={loading}
-        />
-      </div>
-      <div>
-        <label className='mb-1 block text-sm font-medium'>
-          {t('Allowed Scopes')}
-        </label>
-        <div className='space-y-2'>
-          {OAUTH_SCOPES.map((scope) => (
-            <label key={scope.value} className='flex items-start gap-2'>
-              <input
-                type='checkbox'
-                checked={scopes.includes(scope.value)}
-                disabled={loading}
-                onChange={(e) => {
-                  if (e.target.checked) {
-                    setScopes([...scopes, scope.value])
-                  } else {
-                    setScopes(scopes.filter((s) => s !== scope.value))
-                  }
-                }}
-              />
-              <div>
-                <code className='text-sm'>{scope.value}</code>
-                <p className='text-muted-foreground text-xs'>
-                  {t(scope.label)}
-                </p>
-              </div>
-            </label>
-          ))}
-        </div>
-      </div>
-      <div className='flex items-start justify-between gap-4 rounded-md border p-3'>
-        <div className='space-y-1'>
-          <Label htmlFor={publicClientId}>
-            {t('Public Client (PKCE, no client secret)')}
+        <div>
+          <Label
+            htmlFor={`${fieldID}-name`}
+            className='mb-1 block text-sm font-medium'
+          >
+            {t('App Name')}
           </Label>
+          <Input
+            id={`${fieldID}-name`}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder='My App'
+            disabled={loading}
+          />
+        </div>
+      </fieldset>
+      <fieldset className='min-w-0 space-y-4 rounded-xl border p-4'>
+        <legend className='px-2 text-sm font-semibold'>
+          {t('Integration modes')}
+        </legend>
+        <div className='flex min-w-0 items-center justify-between gap-4'>
+          <Label htmlFor={`${fieldID}-proxy`}>{t('API key proxy')}</Label>
+          <Switch
+            className='shrink-0'
+            id={`${fieldID}-proxy`}
+            checked={apiKeyEnabled}
+            onCheckedChange={setAPIKeyEnabled}
+            disabled={loading}
+          />
+        </div>
+        <div className='flex min-w-0 items-center justify-between gap-4'>
+          <Label htmlFor={`${fieldID}-oauth`}>{t('OAuth login')}</Label>
+          <Switch
+            className='shrink-0'
+            id={`${fieldID}-oauth`}
+            checked={oauthEnabled}
+            onCheckedChange={setOAuthEnabled}
+            disabled={loading}
+          />
+        </div>
+        <p className='text-muted-foreground text-xs'>
+          {t(
+            'Proxy and OAuth users have independent accounts and balances. Proxy mode has no subscriptions.'
+          )}
+        </p>
+        {apiKeyEnabled && (
+          <div className='space-y-2'>
+            <Label htmlFor={`${fieldID}-issuer`}>
+              {t('Trusted identity issuer')}
+            </Label>
+            <Input
+              id={`${fieldID}-issuer`}
+              type='url'
+              value={proxyIssuer}
+              onChange={(event) => setProxyIssuer(event.target.value)}
+              placeholder='https://project.supabase.co/auth/v1'
+              disabled={loading}
+            />
+          </div>
+        )}
+        {!apiKeyEnabled && !oauthEnabled && (
+          <p role='alert' className='text-destructive text-xs'>
+            {t('Enable at least one App integration mode')}
+          </p>
+        )}
+      </fieldset>
+      <fieldset className='grid min-w-0 gap-4 rounded-xl border p-4 sm:grid-cols-2'>
+        <legend className='px-2 text-sm font-semibold'>
+          {t('Credits and payments')}
+        </legend>
+        <div className='min-w-0 space-y-2'>
+          <Label htmlFor={`${fieldID}-ratio`}>{t('Quota per credit')}</Label>
+          <Input
+            id={`${fieldID}-ratio`}
+            type='number'
+            min={1}
+            max={Number.MAX_SAFE_INTEGER}
+            step={1}
+            value={creditRatio}
+            onChange={(event) => setCreditRatio(event.target.value)}
+            disabled={loading}
+            aria-invalid={!ratioValid}
+          />
           <p className='text-muted-foreground text-xs'>
-            {t(
-              'Public clients authenticate with client ID only. PKCE is still required.'
-            )}
+            {t('Leave empty to keep the original quota display')}
+          </p>
+          {ratioValid && ratio !== null && (
+            <p className='text-muted-foreground text-xs'>
+              {t('1 credit = {{quota}} quota', {
+                quota: formatNumber(ratio, locale),
+              })}
+            </p>
+          )}
+          {!ratioValid && (
+            <p role='alert' className='text-destructive text-xs'>
+              {t('Invalid App credit ratio')}
+            </p>
+          )}
+        </div>
+        <div>
+          <Label
+            htmlFor={`${fieldID}-return`}
+            className='mb-1 block text-sm font-medium'
+          >
+            {t('Payment return URL (Waffo Pancake)')}
+          </Label>
+          <Input
+            id={`${fieldID}-return`}
+            value={waffoPancakeReturnUrl}
+            onChange={(e) => setWaffoPancakeReturnUrl(e.target.value)}
+            placeholder='https://example.com/payment/return'
+            disabled={loading}
+          />
+          <p className='text-muted-foreground mt-1 text-xs'>
+            {t('Leave empty to use the global return URL')}
           </p>
         </div>
-        <Switch
-          id={publicClientId}
-          checked={publicClient}
-          onCheckedChange={(checked) => setPublicClient(checked === true)}
-          disabled={loading}
-        />
-      </div>
-      <DialogFooter>
+      </fieldset>
+      <fieldset className='min-w-0 space-y-4 rounded-xl border p-4'>
+        <legend className='px-2 text-sm font-semibold'>
+          {t('App marketplace')}
+        </legend>
+        <div className='flex min-w-0 items-center justify-between gap-4'>
+          <Label htmlFor={`${fieldID}-visible`}>
+            {t('Show in App marketplace')}
+          </Label>
+          <Switch
+            className='shrink-0'
+            id={`${fieldID}-visible`}
+            checked={marketplaceVisible}
+            onCheckedChange={setMarketplaceVisible}
+            disabled={loading}
+          />
+        </div>
+        <div className='space-y-2'>
+          <Label htmlFor={`${fieldID}-description`}>
+            {t('App description')}
+          </Label>
+          <Textarea
+            id={`${fieldID}-description`}
+            maxLength={2000}
+            value={marketplaceDescription}
+            onChange={(event) => setMarketplaceDescription(event.target.value)}
+            disabled={loading}
+          />
+        </div>
+        <div className='grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]'>
+          <div className='space-y-2'>
+            <Label htmlFor={`${fieldID}-url`}>{t('App visit URL')}</Label>
+            <Input
+              id={`${fieldID}-url`}
+              type='url'
+              placeholder='https://app.example.com'
+              value={marketplaceURL}
+              onChange={(event) => setMarketplaceURL(event.target.value)}
+              disabled={loading}
+            />
+          </div>
+          <div className='space-y-2'>
+            <Label htmlFor={`${fieldID}-sort`}>{t('Display order')}</Label>
+            <Input
+              id={`${fieldID}-sort`}
+              type='number'
+              step={1}
+              value={marketplaceSort}
+              onChange={(event) =>
+                setMarketplaceSort(Number(event.target.value))
+              }
+              disabled={loading}
+            />
+          </div>
+        </div>
+      </fieldset>
+      {oauthEnabled && (
+        <fieldset className='grid min-w-0 gap-4 rounded-xl border p-4 sm:grid-cols-2'>
+          <legend className='px-2 text-sm font-semibold'>
+            {t('OAuth configuration')}
+          </legend>
+          <div>
+            <Label
+              htmlFor={`${fieldID}-redirect`}
+              className='mb-1 block text-sm font-medium'
+            >
+              {t('Redirect URIs (one per line)')}
+            </Label>
+            <Textarea
+              id={`${fieldID}-redirect`}
+              className='w-full rounded-md border p-2 text-sm'
+              rows={3}
+              value={redirectUris}
+              onChange={(e) => setRedirectUris(e.target.value)}
+              placeholder='https://api.example.com/oauth/callback'
+              disabled={loading}
+            />
+          </div>
+          <div>
+            <Label
+              htmlFor={`${fieldID}-logout`}
+              className='mb-1 block text-sm font-medium'
+            >
+              {t('Post-Logout Redirect URIs (one per line)')}
+            </Label>
+            <Textarea
+              id={`${fieldID}-logout`}
+              className='w-full rounded-md border p-2 text-sm'
+              rows={2}
+              value={postLogoutUris}
+              onChange={(e) => setPostLogoutUris(e.target.value)}
+              placeholder='https://example.com/logout-done'
+              disabled={loading}
+            />
+          </div>
+          <div className='sm:col-span-2'>
+            <p className='mb-2 text-sm font-medium'>{t('Allowed Scopes')}</p>
+            <div className='grid gap-3 sm:grid-cols-2'>
+              {OAUTH_SCOPES.map((scope) => (
+                <label key={scope.value} className='flex items-start gap-2'>
+                  <Checkbox
+                    checked={scopes.includes(scope.value)}
+                    disabled={loading}
+                    onCheckedChange={(checked) => {
+                      if (checked === true) {
+                        setScopes([...scopes, scope.value])
+                      } else {
+                        setScopes(scopes.filter((s) => s !== scope.value))
+                      }
+                    }}
+                  />
+                  <div>
+                    <code className='text-sm'>{scope.value}</code>
+                    <p className='text-muted-foreground text-xs'>
+                      {t(scope.label)}
+                    </p>
+                  </div>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className='flex items-start justify-between gap-4 rounded-lg border p-3 sm:col-span-2'>
+            <div className='space-y-1'>
+              <Label htmlFor={publicClientId}>
+                {t('Public Client (PKCE, no client secret)')}
+              </Label>
+              <p className='text-muted-foreground text-xs'>
+                {t(
+                  'Public clients authenticate with client ID only. PKCE is still required.'
+                )}
+              </p>
+            </div>
+            <Switch
+              className='shrink-0'
+              id={publicClientId}
+              checked={publicClient}
+              onCheckedChange={(checked) => setPublicClient(checked === true)}
+              disabled={loading}
+            />
+          </div>
+        </fieldset>
+      )}
+      <DialogFooter className='bg-popover sticky -bottom-1 z-10 m-0 rounded-none border-t py-4'>
         <Button
           onClick={handleSubmit}
-          disabled={loading || !name || scopes.length === 0}
+          disabled={
+            loading ||
+            !name.trim() ||
+            !ratioValid ||
+            (!apiKeyEnabled && !oauthEnabled) ||
+            (oauthEnabled && (scopes.length === 0 || !redirectUris.trim()))
+          }
         >
           {loading ? t('Saving...') : submitLabel}
         </Button>
       </DialogFooter>
+      <ConfirmDialog
+        open={pendingData !== null}
+        onOpenChange={(open) => !open && setPendingData(null)}
+        title={t('Change credit definition?')}
+        desc={t(
+          'This changes the displayed credits of existing balances. Quota, prices and previous orders stay unchanged.'
+        )}
+        confirmText={t('Save')}
+        handleConfirm={() => {
+          if (pendingData) onSubmit(pendingData)
+          setPendingData(null)
+        }}
+        isLoading={loading}
+      />
     </div>
   )
 }
@@ -648,21 +969,22 @@ function CreateAppDialog({
 }) {
   const { t } = useTranslation()
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='max-w-lg'>
-        <DialogHeader>
-          <DialogTitle>{t('Create OAuth Application')}</DialogTitle>
-          <DialogDescription>
-            {t('Register an external application to integrate with new-api.')}
-          </DialogDescription>
-        </DialogHeader>
-        <AppForm
-          onSubmit={onSubmit}
-          submitLabel={t('Create')}
-          loading={loading}
-        />
-      </DialogContent>
-    </Dialog>
+    <AppDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('Create OAuth Application')}
+      description={t(
+        'Register an external application to integrate with new-api.'
+      )}
+      contentClassName='w-[calc(100%-2rem)] sm:max-w-3xl'
+      headerClassName='pr-8'
+    >
+      <AppForm
+        onSubmit={onSubmit}
+        submitLabel={t('Create')}
+        loading={loading}
+      />
+    </AppDialog>
   )
 }
 
@@ -683,45 +1005,54 @@ function EditAppDialog({
 }) {
   const { t } = useTranslation()
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className='max-w-lg'>
-        <DialogHeader>
-          <DialogTitle>{t('Edit OAuth Application')}</DialogTitle>
-        </DialogHeader>
-        {secretRecovery ? (
-          <ErrorState
-            title={t('Failed to rotate secret')}
-            description={t(
-              'App saved, but no client secret was issued. Rotate the secret before using this confidential client.'
-            )}
-            action={
-              <Button
-                variant='outline'
-                size='sm'
-                disabled={loading}
-                onClick={onRetrySecret}
-              >
-                {t('Retry')}
-              </Button>
-            }
-          />
-        ) : (
-          <AppForm
-            defaultValues={{
-              name: app.name,
-              logo_url: app.logo_url,
-              redirect_uris: app.redirect_uris,
-              post_logout_redirect_uris: app.post_logout_redirect_uris,
-              scopes: app.scopes,
-              public_client: app.public_client,
-              waffo_pancake_return_url: app.waffo_pancake_return_url,
-            }}
-            onSubmit={onSubmit}
-            submitLabel={t('Save')}
-            loading={loading}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <AppDialog
+      open
+      onOpenChange={onOpenChange}
+      title={t('Edit OAuth Application')}
+      contentClassName='w-[calc(100%-2rem)] sm:max-w-3xl'
+      headerClassName='pr-8'
+    >
+      {secretRecovery ? (
+        <ErrorState
+          title={t('Failed to rotate secret')}
+          description={t(
+            'App saved, but no client secret was issued. Rotate the secret before using this confidential client.'
+          )}
+          action={
+            <Button
+              variant='outline'
+              size='sm'
+              disabled={loading}
+              onClick={onRetrySecret}
+            >
+              {t('Retry')}
+            </Button>
+          }
+        />
+      ) : (
+        <AppForm
+          defaultValues={{
+            proxy_issuer: app.proxy_issuer ?? '',
+            api_key_enabled: app.api_key_enabled ?? false,
+            oauth_enabled: app.oauth_enabled ?? true,
+            quota_per_credit: app.quota_per_credit ?? null,
+            marketplace_visible: app.marketplace_visible ?? false,
+            marketplace_description: app.marketplace_description ?? '',
+            marketplace_url: app.marketplace_url ?? '',
+            marketplace_sort: app.marketplace_sort ?? 0,
+            name: app.name,
+            logo_url: app.logo_url,
+            redirect_uris: app.redirect_uris,
+            post_logout_redirect_uris: app.post_logout_redirect_uris,
+            scopes: app.scopes,
+            public_client: app.public_client,
+            waffo_pancake_return_url: app.waffo_pancake_return_url,
+          }}
+          onSubmit={onSubmit}
+          submitLabel={t('Save')}
+          loading={loading}
+        />
+      )}
+    </AppDialog>
   )
 }

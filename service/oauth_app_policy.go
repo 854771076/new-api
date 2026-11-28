@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	oauthAppCacheKeyPrefix = "oauth_app:"
+	oauthAppCacheKeyPrefix = "oauth_app:v3:"
 	oauthAppCacheTTL       = 5 * time.Minute
 )
 
@@ -25,9 +25,11 @@ var (
 type cachedOAuthApp struct {
 	id                 int
 	clientID           string
+	oauthEnabled       bool
 	status             int
 	aiModelWhitelist   string // JSON array string; "" means no restriction
 	supabaseProjectRef string
+	quotaPerCredit     *int64
 	cachedAt           time.Time
 }
 
@@ -74,9 +76,11 @@ func LoadOAuthAppByClientID(clientID string) (*model.OAuthApp, error) {
 	cache := cachedOAuthApp{
 		id:                 app.Id,
 		clientID:           app.ClientID,
+		oauthEnabled:       app.OAuthAllowed(),
 		status:             app.Status,
 		aiModelWhitelist:   app.AIModelWhitelist,
 		supabaseProjectRef: app.SupabaseProjectRef,
+		quotaPerCredit:     app.QuotaPerCredit,
 		cachedAt:           time.Now(),
 	}
 	storeOAuthAppInMemory(cache)
@@ -139,9 +143,11 @@ func cachedOAuthAppToModel(c cachedOAuthApp) *model.OAuthApp {
 	return &model.OAuthApp{
 		Id:                 c.id,
 		ClientID:           c.clientID,
+		OAuthEnabled:       &c.oauthEnabled,
 		Status:             c.status,
 		AIModelWhitelist:   c.aiModelWhitelist,
 		SupabaseProjectRef: c.supabaseProjectRef,
+		QuotaPerCredit:     c.quotaPerCredit,
 	}
 }
 
@@ -154,9 +160,11 @@ func serializeCachedOAuthApp(c cachedOAuthApp) string {
 	data, err := common.Marshal(map[string]any{
 		"id":  c.id,
 		"cid": c.clientID,
+		"oe":  c.oauthEnabled,
 		"st":  c.status,
 		"wl":  c.aiModelWhitelist,
 		"pr":  c.supabaseProjectRef,
+		"qc":  c.quotaPerCredit,
 		"ts":  c.cachedAt.Unix(),
 	})
 	if err != nil {
@@ -169,15 +177,17 @@ func parseCachedOAuthApp(raw string) *model.OAuthApp {
 	var payload struct {
 		ID  int    `json:"id"`
 		CID string `json:"cid"`
+		OE  *bool  `json:"oe"`
 		St  int    `json:"st"`
 		WL  string `json:"wl"`
 		PR  string `json:"pr"`
 		TS  int64  `json:"ts"`
+		QC  *int64 `json:"qc"`
 	}
 	if err := common.UnmarshalJsonStr(raw, &payload); err != nil {
 		return nil
 	}
-	if payload.CID == "" || payload.ID <= 0 {
+	if payload.CID == "" || payload.ID <= 0 || payload.OE == nil {
 		// Entries written before the app id was cached cannot be used for
 		// app-scoped billing, so treat them as a cache miss and reload.
 		return nil
@@ -190,8 +200,10 @@ func parseCachedOAuthApp(raw string) *model.OAuthApp {
 	return &model.OAuthApp{
 		Id:                 payload.ID,
 		ClientID:           payload.CID,
+		OAuthEnabled:       payload.OE,
 		Status:             payload.St,
 		AIModelWhitelist:   payload.WL,
 		SupabaseProjectRef: payload.PR,
+		QuotaPerCredit:     payload.QC,
 	}
 }

@@ -13,7 +13,7 @@ import (
 // read gate rejects any hash whose CacheSchema differs, so a hash written
 // before the concurrency fields existed (which decodes the missing fields as
 // 0 = unlimited) is forced back to the database for a re-prime.
-const tokenCacheSchemaVersion = 1
+const tokenCacheSchemaVersion = 2
 
 func (token Token) cacheMAC() (string, error) {
 	key := getTokenCacheKey(token.Key)
@@ -81,7 +81,7 @@ func invalidateTokenCacheForMutation(key string) error {
 // concurrency fields would keep decoding as 0 = unlimited (T-02-01).
 // ARGV layout: [1..16]=token fields, [17]=AllowUserQuotaQuery, [18]=TTL,
 // [19]=CacheExpiresAt, [20]=CacheMAC, [21]=repair flag, [22]=cached MAC,
-// [23]=ConcurrencyLimit, [24]=ConcurrencyLimitByModel, [25]=CacheSchema.
+// [23]=ConcurrencyLimit, [24]=ConcurrencyLimitByModel, [25]=CacheSchema, [26]=AppId.
 func cacheInitToken(token Token) (int, error) {
 	if !common.RedisEnabled {
 		return 0, nil
@@ -128,7 +128,7 @@ redis.call('HSET', KEYS[1],
   'AutoGroups', ARGV[14], 'AllowUserQuotaQuery', ARGV[17],
   'ConcurrencyLimit', ARGV[23], 'ConcurrencyLimitByModel', ARGV[24],
   'CacheSchema', ARGV[25],
-  'CacheExpiresAt', ARGV[19], 'CacheMAC', ARGV[20])
+  'CacheExpiresAt', ARGV[19], 'CacheMAC', ARGV[20], 'AppId', ARGV[26])
 for _, counter in ipairs({{'AccessedTime', ARGV[6]}, {'RemainQuota', ARGV[15]}, {'UsedQuota', ARGV[16]}}) do
   if not string.match(redis.call('HGET', KEYS[1], counter[1]) or '', '^-?%d+$') then
     redis.call('HSET', KEYS[1], counter[1], counter[2])
@@ -152,7 +152,7 @@ return 1`
 		tokenCacheTTLSeconds(),
 		token.CacheExpiresAt, mac, strconv.FormatBool(repair), existing.CacheMAC,
 		token.ConcurrencyLimit, token.ConcurrencyLimitByModel,
-		tokenCacheSchemaVersion,
+		tokenCacheSchemaVersion, token.AppId,
 	).Int()
 }
 
