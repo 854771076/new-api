@@ -18,6 +18,30 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSDKBrowserCORS(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	registerOAuthProviderRoutes(engine)
+	SetRelayRouter(engine)
+	for _, path := range []string{"/oauth/token", "/oauth/userinfo", "/oauth/orders/product/example", "/v1/capabilities"} {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodOptions, path, nil)
+		request.Header.Set("Origin", "https://app.example")
+		request.Header.Set("Access-Control-Request-Method", http.MethodGet)
+		request.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
+		engine.ServeHTTP(recorder, request)
+		assert.Equal(t, http.StatusNoContent, recorder.Code, path)
+		assert.Equal(t, "*", recorder.Header().Get("Access-Control-Allow-Origin"), path)
+	}
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/oauth/userinfo", nil)
+	request.Header.Set("Origin", "https://app.example")
+	engine.ServeHTTP(recorder, request)
+	assert.Equal(t, http.StatusUnauthorized, recorder.Code)
+	assert.Equal(t, "*", recorder.Header().Get("Access-Control-Allow-Origin"))
+	assert.Contains(t, recorder.Header().Get("Access-Control-Expose-Headers"), "Retry-After")
+}
+
 func TestListModelsSupportsOpenAIAndGeminiAuthentication(t *testing.T) {
 	setupRelayRouterTestDB(t)
 

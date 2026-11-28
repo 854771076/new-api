@@ -1,0 +1,8 @@
+{
+  "name": "@new-api/client-sdk", "version": "1.0.1",
+  "description": "Browser integration SDK for new-api by QuantumNous",
+  "license": "AGPL-3.0-only", "type": "module",
+  "module": "./dist/index.js", "types": "./dist/client/src/index.d.ts",
+  "exports": { ".": { "types": "./dist/client/src/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist", "README.md", "LICENSE", "NOTICE"]
+}

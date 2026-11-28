@@ -9,4 +9,13 @@ docs
 .gocache
 /web/node_modules
 /web/dist
+/sdk/node_modules
+/sdk/.types
+/sdk/server/dist
+/sdk/client/dist
+/sdk/typescript/node_modules
+/sdk/typescript/dist
+/sdk/assets/releases
+/sdk/assets/manifest.json
+!sdk/guide.md
 !THIRD-PARTY-LICENSES.md

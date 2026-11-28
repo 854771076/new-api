@@ -130,6 +130,13 @@ paths:
                   username: { type: string }
                   name: { type: string }
                   email: { type: string }
+                  quota: { type: integer }
+                  used_quota: { type: integer }
+                  app_quota: { type: integer }
+                  app_used_quota: { type: integer }
+                  request_count: { type: integer }
+                  group: { type: string }
+                  subscription: { type: [object, "null"], additionalProperties: true }
         "401":
           description: Invalid or expired token
 
@@ -298,7 +305,641 @@ paths:
                   code_challenge_methods_supported: { type: array, items: { type: string } }
                   claims_supported: { type: array, items: { type: string } }
 
+  /sdk/manifest.json:
+    get:
+      summary: "Versioned SDK artifacts and SHA-256 checksums"
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+
+  /sdk/guide.md:
+    get:
+      summary: "SDK installation and integration guide"
+      responses:
+        "200":
+          $ref: "#/components/responses/BinaryResult"
+
+  /v1/capabilities:
+    get:
+      summary: "Effective plugin routing generation filtered by model permissions"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /oauth/pricing:
+    get:
+      summary: "App pricing catalog"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /oauth/payment/methods:
+    get:
+      summary: "Available App payment methods"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /oauth/subscription/plans:
+    get:
+      summary: "App subscription plans"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /oauth/products:
+    get:
+      summary: "App products"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /oauth/logs:
+    get:
+      summary: "Current user and App scoped redacted logs"
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /oauth/topup/checkout:
+    post:
+      summary: "Create top-up checkout"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /oauth/subscription/checkout:
+    post:
+      summary: "Purchase an App subscription"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /oauth/products/checkout:
+    post:
+      summary: "Purchase an App product"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /oauth/orders/{kind}/{order_id}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema: { type: string, enum: [topup, subscription, product] }
+      - name: order_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: "Read order status restricted to the current user and App"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /v1/models:
+    get:
+      summary: "List accessible models"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /v1/models/{model}:
+    parameters:
+      - name: model
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: "Retrieve model metadata"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /v1/chat/completions:
+    post:
+      summary: "Chat completion or SSE stream"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      description: "The response may be application/json or text/event-stream; SSE data and named events follow the selected protocol."
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/responses:
+    post:
+      summary: "Responses sync, SSE or background generation"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      description: "The response may be application/json or text/event-stream; SSE data and named events follow the selected protocol."
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/responses/{response_id}:
+    parameters:
+      - name: response_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: "Retrieve a retained background response"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /v1/embeddings:
+    post:
+      summary: "Generate embeddings"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/rerank:
+    post:
+      summary: "Rerank documents"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/images/generations:
+    post:
+      summary: "Generate images"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/images/edits:
+    post:
+      summary: "Edit images with JSON or multipart input"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/videos:
+    post:
+      summary: "Create a video task"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/videos/{task_id}:
+    parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: "Retrieve a video task"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /v1/videos/{task_id}/remix:
+    parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      summary: "Remix an existing video"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/videos/{task_id}/content:
+    parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: "Read video content; Range supported"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/BinaryResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+    head:
+      summary: "Read video content headers"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/BinaryResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /v1/audio/transcriptions:
+    post:
+      summary: "Transcribe uploaded audio"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/audio/translations:
+    post:
+      summary: "Translate uploaded audio; output format follows the request"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/audio/speech:
+    post:
+      summary: "Generate speech audio"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/BinaryResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/audio/transcriptions/tasks:
+    post:
+      summary: "Submit an asynchronous transcription task"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+
+  /v1/audio/transcriptions/tasks/{task_id}:
+    parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: "Retrieve an asynchronous transcription task"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /v1/tasks/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      summary: "Submit a generic task; key is the plugin key"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayObject" }
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+      x-new-api-retry-policy: never-replay-automatically
+    get:
+      summary: "Retrieve a generic task; key is the public task ID"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /v1/tasks/{task_id}/artifacts:
+    parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: "List task artifacts and short-lived content links"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/GatewayResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
+  /v1/tasks/{task_id}/artifacts/{artifact_key}/content:
+    parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: artifact_key
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: "Read a task artifact; Range supported"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/BinaryResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+    head:
+      summary: "Read task artifact headers"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/BinaryResult"
+        "401":
+          description: Missing, expired or revoked token
+        "403":
+          description: Insufficient scope or model permissions
+
 components:
+  schemas:
+    GatewayObject:
+      type: object
+      additionalProperties: true
+  responses:
+    GatewayResult:
+      description: Protocol-specific JSON result or SSE stream
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/GatewayObject" }
+        text/event-stream:
+          schema: { type: string }
+    BinaryResult:
+      description: Protocol-specific binary or text response
+      content:
+        application/octet-stream:
+          schema: { type: string, format: binary }
   securitySchemes:
     basicAuth:
       type: http

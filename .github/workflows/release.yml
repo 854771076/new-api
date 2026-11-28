@@ -46,7 +46,9 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Build Backend (amd64)
+        # Both SDK releases must be embedded in every backend binary.
         run: |
+          cd sdk && bun install --frozen-lockfile && bun run build && cd ..
           go mod download
           go build -pgo="$(go list -m -f '{{.Dir}}' github.com/Calcium-Ion/moejs)/default.pgo" -ldflags "-s -w -X 'github.com/QuantumNous/new-api/common.Version=$VERSION' -extldflags '-static'" -o new-api-$VERSION
       - name: Build Backend (arm64)
@@ -99,6 +101,9 @@ jobs:
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
+      - name: Build SDKs
+        working-directory: sdk
+        run: bun install --frozen-lockfile && bun run build
       - name: Build Backend
         run: |
           go mod download
@@ -236,6 +241,9 @@ jobs:
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
+      - name: Build SDKs
+        working-directory: sdk
+        run: bun install --frozen-lockfile && bun run build
       - name: Build Backend
         run: |
           go mod download

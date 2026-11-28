@@ -8,11 +8,15 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/sdk"
 
 	"github.com/gin-gonic/gin"
 )
 
 func SetRouter(router *gin.Engine, assets WebAssets) {
+	sdkHandler := gin.WrapH(sdk.Handler())
+	router.GET("/sdk/*path", sdkHandler)
+	router.HEAD("/sdk/*path", sdkHandler)
 	SetApiRouter(router)
 	SetDashboardRouter(router)
 	SetRelayRouter(router)

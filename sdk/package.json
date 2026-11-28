@@ -1,0 +1,12 @@
+{
+  "name": "new-api-sdks",
+  "private": true,
+  "workspaces": ["server", "client"],
+  "scripts": {
+    "build": "bun run build.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.types.json",
+    "test": "bun test tests"
+  },
+  "dependencies": { "jose": "6.2.3" },
+  "devDependencies": { "@types/bun": "1.3.3", "typescript": "5.9.3" }
+}

@@ -57,6 +57,10 @@ jobs:
       #     go mod download
       #     go build -ldflags "-s -w -X 'github.com/QuantumNous/new-api/common.Version=$(git describe --tags)' -extldflags '-static'" -o new-api
 
+      - name: Build SDKs
+        working-directory: sdk
+        run: bun install --frozen-lockfile && bun run build
+
       - name: Build Go binary (Windows)
         if: runner.os == 'Windows'
         run: |
