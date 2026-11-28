@@ -412,7 +412,7 @@ func assertStartupUniqueness(t *testing.T, dsn, path string) {
 	}{
 		{"user_app_wallets", map[string]any{"user_id": 9001, "app_id": 9001}},
 		{"oauth_consents", map[string]any{"app_id": 9001, "user_id": 9001, "scope": "openid", "granted_at": 1}},
-		{"tokens", map[string]any{"key": strings.Repeat("c", 48), "user_id": 9001}},
+		{"tokens", map[string]any{"key": strings.Repeat("c", 48), "user_id": 9001, "concurrency_limit_by_model": ""}},
 		{"top_ups", map[string]any{"trade_no": "readiness-duplicate"}},
 		{"subscription_orders", map[string]any{"trade_no": "readiness-duplicate"}},
 		{"app_product_orders", map[string]any{"trade_no": "readiness-duplicate"}},
