@@ -7,13 +7,13 @@ integration that skips one item is not built to this standard.
 ## Security Checklist
 
 - [ ] Confidential clients keep `client_secret` only in backend environment variables; public clients have no secret and rely on PKCE.
-- [ ] Public-client mode is enabled only for apps that cannot keep a secret (SPA, mini-program); server-side apps stay confidential.
+- [ ] Public-client mode is enabled only for apps that cannot keep a secret (SPA, mini-program); new BFF apps stay confidential; an existing Supabase OIDC integration retains its registered provider client mode.
 - [ ] `redirect_uri` exactly matches a registered URI (BFF callback or `https://<project>.supabase.co/auth/v1/callback`).
 - [ ] PKCE `code_verifier` is matched on callback; a public client without it is rejected.
 - [ ] `state` parameter is validated to prevent CSRF.
 - [ ] OIDC `nonce` is generated per authorization request and validated when an `id_token` is consumed.
 - [ ] State, verifier, and session cookies use `HttpOnly`, `Secure` in production, and `SameSite=Lax` (or `SameSite=None; Secure` only for a required cross-site callback).
-- [ ] Gateway tokens are kept in memory (optionally `sessionStorage`) and never written to `user_metadata` or logged.
+- [ ] Public SDK gateway tokens are kept only in instance memory; server integrations use encrypted server-side storage and never written to `user_metadata` or logged.
 - [ ] Refreshed refresh tokens replace the old value; `invalid_grant` ends the session instead of retrying.
 - [ ] HTTPS is enabled in production (required for `SameSite=None` cookies).
 - [ ] OAuth tokens are used only for `/v1/*` and `/oauth/*` (userinfo, app plans/products, checkouts, top-up, logs); every `/api/*` dashboard call uses a session or a scoped PAT.
@@ -42,10 +42,7 @@ provider's `provider_token`. After one hour every direct AI call would fail with
 2. before each gateway call, check the access token's `exp` and refresh when less than 60 s remain with `POST <gateway>/oauth/token` (`grant_type=refresh_token`, `client_id`, `refresh_token`; public client: no `client_secret`);
 3. replace the stored refresh token with the rotated value; on `invalid_grant`, clear local state and send the user through login again.
 
-Refresh is also the recovery path for a relay `401`: retry once with a fresh
-token, never loop. In BFF mode, `oauthClient.refreshToken(session.refreshToken)`
-returns the rotated pair; store it in place of the old tokens.
-`../web/outfit-demo/src/lib/gateway-session.ts` is the reference implementation.
+Refresh before requests; a relay `401` requires reauthentication and must not replay the request. The SDK handles its own OAuth lifecycle; existing Supabase vaults retain encrypted storage and a database lease/CAS around SDK refresh/revoke HTTP calls. See `sdk.md` for the separate reference project and session-owner choices.
 
 When the user logs out of new-api or changes their password, all their tokens
 are immediately invalidated. Handle `401` by re-authenticating; do not keep

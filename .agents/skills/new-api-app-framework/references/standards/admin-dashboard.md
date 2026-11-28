@@ -98,7 +98,7 @@ is `0` (legacy app), the operator must explicitly choose the owner.
 Use `app_admins(client_id, user_id, role, created_at)` with a unique constraint
 on `(client_id, user_id)`, RLS enabled, and writes restricted to `service_role`.
 Before granting, verify the selected active OAuth app's project ref and the
-`custom:newapi` provider's issuer/client configuration. Resolve only provider-owned
+`custom:newapi-outfit` provider's issuer/client configuration. Resolve only provider-owned
 `auth.identities`, not editable user metadata:
 
 ```sql
@@ -113,14 +113,14 @@ BEGIN
   END IF;
   SELECT i.user_id INTO STRICT resolved_user
   FROM auth.identities i JOIN auth.users u ON u.id = i.user_id
-  WHERE i.provider = 'custom:newapi'
+  WHERE i.provider = 'custom:newapi-outfit'
     AND i.identity_data->>'sub' = gateway_sub
     AND pg_catalog.jsonb_typeof(i.identity_data->'aud') = 'array'
     AND pg_catalog.jsonb_typeof(i.identity_data->'aud'->0) = 'string'
     AND i.identity_data->'aud'->>0 = app_client
     AND (SELECT count(*) FROM auth.identities linked
-         WHERE linked.user_id = u.id AND linked.provider = 'custom:newapi') = 1;
-  INSERT INTO public.app_admins (client_id, user_id, role, created_at)
+         WHERE linked.user_id = u.id AND linked.provider = 'custom:newapi-outfit') = 1;
+  INSERT INTO outfit.app_admins (client_id, user_id, role, created_at)
   VALUES (app_client, resolved_user, 'owner', now())
   ON CONFLICT (client_id, user_id) DO NOTHING;
 END;
@@ -176,7 +176,7 @@ Requirements:
 
 ```sql
 -- current_app_client_id() verifies the protected provider identity (supabase.md §3).
-create or replace function public.is_app_admin()
+create or replace function outfit.is_app_admin()
 returns boolean
 language sql
 stable
@@ -184,15 +184,15 @@ security definer
 set search_path = ''
 as $$
   select exists (
-    select 1 from public.app_admins a
+    select 1 from outfit.app_admins a
     where a.user_id = auth.uid()
-      and a.client_id = public.current_app_client_id()
+      and a.client_id = outfit.current_app_client_id()
       and a.client_id <> '' and a.role in ('admin', 'owner')
   );
 $$;
 
-revoke execute on function public.is_app_admin() from public, anon;
-grant execute on function public.is_app_admin() to authenticated;
+revoke execute on function outfit.is_app_admin() from public, anon;
+grant execute on function outfit.is_app_admin() to authenticated;
 ```
 
 ## 5. Server-Side Guard

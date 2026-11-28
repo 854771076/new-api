@@ -3,7 +3,7 @@
 # Depends on: newapi-cli (already logged in), supabase CLI, bun
 # Usage: from project root: ./scripts/bootstrap.ps1 -ProjectName "AI Outfit"
 # Flow: probe newapi-cli login -> probe existing outfit-demo OAuth app (reuse) ->
-#       supabase link -> db push -> custom:newapi provider check/create ->
+#       supabase link -> app schema -> custom:newapi-outfit provider check/create ->
 #       write .env.local -> admin SQL (UUID mapping)
 
 param(
@@ -25,9 +25,9 @@ function Invoke-BootstrapCli {
   param([string]$Command, [string[]]$Arguments, [switch]$AsJson)
   $ErrorActionPreference = "Continue"
   try {
-    $LASTEXITCODE = $null
-    $output = (& $Command @Arguments 2>&1 | Out-String)
-    $exitCode = $LASTEXITCODE
+    $global:LASTEXITCODE = 0
+    $output = (& $Command @Arguments 2>$null | Out-String)
+    $exitCode = $global:LASTEXITCODE
   } catch {
     throw "$Command invocation failed (output suppressed)"
   }
@@ -142,9 +142,9 @@ Invoke-BootstrapCli -Command "supabase" -Arguments @("link", "--project-ref", $s
 
 # --- 5. Supabase API keys ---
 Write-Step "Fetch Supabase API keys"
-$keysText = Invoke-BootstrapCli -Command "supabase" -Arguments @("projects", "api-keys", "--remote=$supabaseProjectRef", "--reveal")
-$anonKey = (($keysText -split "`n" | Where-Object { $_ -match '^\s*\|?\s*anon\s+\|' } | Select-Object -First 1) -replace '^\s*\|?\s*anon\s+\|\s*', '' -replace '\s*\|.*', '').Trim()
-$serviceRoleKey = (($keysText -split "`n" | Where-Object { $_ -match '^\s*\|?\s*service_role\s+\|' } | Select-Object -First 1) -replace '^\s*\|?\s*service_role\s+\|\s*', '' -replace '\s*\|.*', '').Trim()
+$keys = Invoke-BootstrapCli -Command "supabase" -Arguments @("projects", "api-keys", "--remote=$supabaseProjectRef", "--reveal", "--output", "json") -AsJson
+$anonKey = [string]($keys | Where-Object name -eq "anon" | Select-Object -First 1).api_key
+$serviceRoleKey = [string]($keys | Where-Object name -eq "service_role" | Select-Object -First 1).api_key
 if ($anonKey -notmatch '^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' -or
     $serviceRoleKey -notmatch '^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$') {
   throw "Could not resolve complete Supabase keys (output suppressed)"
@@ -180,14 +180,18 @@ Set-Content -Path ".env.local" -Value $envContent -Encoding utf8
 Write-OK ".env.local written"
 
 # --- 7. db push ---
-Write-Step "supabase db push"
-Invoke-BootstrapCli -Command "supabase" -Arguments @("db", "push", "--remote=$supabaseProjectRef", "--yes") | Out-Null
+Write-Step "Install app-scoped schema"
+$migrations = @(Get-ChildItem "supabase/migrations/*.sql" | Sort-Object Name)
+if ($migrations.Count -eq 0) { throw "Missing app-scoped schema migration" }
+foreach ($migration in $migrations) {
+  Invoke-BootstrapCli -Command "supabase" -Arguments @("db", "query", "--remote=$supabaseProjectRef", "--file", $migration.FullName, "--yes") | Out-Null
+}
 
-# --- 8. Check custom:newapi provider ---
+# --- 8. Check custom:newapi-outfit provider ---
 # Note: endpoint is /auth/v1/admin/custom-providers (plural), not /providers
 # PUT /auth/v1/admin/config is deprecated (returns 404 in modern Supabase);
 # localhost redirects are auto-allowed.
-Write-Step "Check Supabase custom:newapi provider"
+Write-Step "Check Supabase custom:newapi-outfit provider"
 $customProvidersUrl = "https://$supabaseProjectRef.supabase.co/auth/v1/admin/custom-providers"
 $authHeaders = @{
   apikey = $serviceRoleKey
@@ -195,26 +199,24 @@ $authHeaders = @{
 }
 try {
   $providers = (Invoke-RestMethod -Uri $customProvidersUrl -Headers $authHeaders -UseBasicParsing).providers
-  $matchingProviders = @($providers | Where-Object { $_.identifier -ceq "custom:newapi" })
+  $matchingProviders = @($providers | Where-Object { $_.identifier -ceq "custom:newapi-outfit" })
   if ($matchingProviders.Count -gt 1) { throw "Ambiguous providers" }
   $custom = $matchingProviders | Select-Object -First 1
   if ($custom) {
-    Write-OK "custom:newapi exists"
+    Write-OK "custom:newapi-outfit exists"
     $needRecreate = $custom.issuer -cne $serverUrl -or $custom.client_id -cne $selectedClientId -or
       $custom.pkce_enabled -ne $true -or $custom.email_optional -ne $true
     foreach ($scope in $requiredScopes) {
       if (@($custom.scopes) -cnotcontains $scope) { $needRecreate = $true }
     }
     if ($needRecreate) {
-      Write-Warn "provider mismatch; delete + recreate"
-      Invoke-RestMethod -Uri "$customProvidersUrl/custom:newapi" -Method DELETE -Headers $authHeaders -UseBasicParsing | Out-Null
-      $custom = $null
+      throw "Existing shared custom:newapi-outfit provider differs; select its matching OAuth app. Never replace another app provider automatically."
     }
   }
   if (-not $custom) {
-    Write-Step "Create custom:newapi provider"
+    Write-Step "Create custom:newapi-outfit provider"
     $body = @{
-      provider_type = "oidc"; identifier = "custom:newapi"; name = "new-api"
+      provider_type = "oidc"; identifier = "custom:newapi-outfit"; name = "new-api"
       issuer = $serverUrl; client_id = $selectedClientId; client_secret = "ignored-by-public-client"
       scopes = @("openid","profile","email","api:read","api:write")
       pkce_enabled = $true; email_optional = $true
@@ -229,7 +231,7 @@ try {
 
 # --- 9. Authorize endpoint smoke test ---
 Write-Step "Authorize endpoint smoke test"
-$authUrl = "https://$supabaseProjectRef.supabase.co/auth/v1/authorize?provider=custom:newapi&redirect_to=http://localhost:3000/auth/callback"
+$authUrl = "https://$supabaseProjectRef.supabase.co/auth/v1/authorize?provider=custom:newapi-outfit&redirect_to=http://localhost:3000/auth/callback"
 $authorizeStatus = $null
 try {
   $resp = Invoke-WebRequest -Uri $authUrl -Headers @{ apikey = $anonKey } -MaximumRedirection 0 -UseBasicParsing -ErrorAction Stop
@@ -245,13 +247,13 @@ Write-Step "Admin bootstrap: resolve trusted provider identity"
 $identityFilter = @"
 FROM auth.identities AS i
 JOIN auth.users AS u ON u.id = i.user_id
-WHERE i.provider = 'custom:newapi'
+WHERE i.provider = 'custom:newapi-outfit'
   AND i.identity_data->>'sub' = '$($self.id)'
   AND pg_catalog.jsonb_typeof(i.identity_data->'aud') = 'array'
   AND pg_catalog.jsonb_typeof(i.identity_data->'aud'->0) = 'string'
   AND i.identity_data->'aud'->>0 = '$selectedClientId'
   AND (SELECT count(*) FROM auth.identities AS linked
-       WHERE linked.user_id = u.id AND linked.provider = 'custom:newapi') = 1
+       WHERE linked.user_id = u.id AND linked.provider = 'custom:newapi-outfit') = 1
 "@
 $uuidQuery = "SELECT u.id::text $identityFilter;"
 $uuidResult = Invoke-BootstrapCli -Command "supabase" -Arguments @("db", "query", "--remote=$supabaseProjectRef", "--read-only", $uuidQuery)
@@ -267,7 +269,7 @@ BEGIN
   IF resolved_user <> '$adminUuid'::uuid THEN
     RAISE EXCEPTION 'Bootstrap identity changed';
   END IF;
-  INSERT INTO public.app_admins (client_id, user_id, role, created_at)
+  INSERT INTO outfit.app_admins (client_id, user_id, role, created_at)
   VALUES ('$selectedClientId', resolved_user, 'owner', now())
   ON CONFLICT (client_id, user_id) DO NOTHING;
 END;

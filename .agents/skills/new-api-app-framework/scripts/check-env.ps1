@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   检查依赖 CLI、必需环境变量、网关 discovery 的 issuer、Supabase custom
-  provider（custom:newapi）以及 Supabase authorize 是否返回 302。
+  provider（custom:newapi-outfit）以及 Supabase authorize 是否返回 302。
   加 -Install 时，缺失的 CLI 会按平台尝试自动安装并复验，最后输出安装汇总。
   任一项检查失败时退出码为 1。
 
@@ -244,15 +244,15 @@ if ($SupabaseUrl -and $SupabaseSecretKey) {
     $response = Invoke-RestMethod -Uri "$($SupabaseUrl.TrimEnd('/'))/auth/v1/admin/custom-providers" `
       -Headers $headers -TimeoutSec 15
     $providers = if ($response.items) { @($response.items) } else { @($response) }
-    $provider = $providers | Where-Object { $_.identifier -eq 'custom:newapi' } | Select-Object -First 1
+    $provider = $providers | Where-Object { $_.identifier -eq 'custom:newapi-outfit' } | Select-Object -First 1
     if (-not $provider) {
-      Write-Fail '未找到 identifier=custom:newapi 的 provider' `
+      Write-Fail '未找到 identifier=custom:newapi-outfit 的 provider' `
         '标识必须带 custom: 前缀，用 POST /auth/v1/admin/custom-providers 创建'
     } elseif ($provider.issuer -ne $GatewayPublicUrl) {
       Write-Fail "provider.issuer=$($provider.issuer) 与 GATEWAY_PUBLIC_URL=$GatewayPublicUrl 不一致" `
         '更新 provider 的 issuer（PATCH /auth/v1/admin/custom-providers/{id}）'
     } else {
-      Write-Pass "provider custom:newapi 存在，issuer=$($provider.issuer)"
+      Write-Pass "provider custom:newapi-outfit 存在，issuer=$($provider.issuer)"
     }
   } catch {
     Write-Fail "无法读取 provider 列表：$($_.Exception.Message)" `
@@ -266,7 +266,7 @@ if ($SupabaseUrl -and $SupabaseSecretKey) {
   $client = New-Object System.Net.Http.HttpClient($handler)
   $client.Timeout = [TimeSpan]::FromSeconds(15)
   try {
-    $authorizeUrl = "$($SupabaseUrl.TrimEnd('/'))/auth/v1/authorize?provider=custom:newapi"
+    $authorizeUrl = "$($SupabaseUrl.TrimEnd('/'))/auth/v1/authorize?provider=custom:newapi-outfit"
     $result = $client.GetAsync($authorizeUrl).GetAwaiter().GetResult()
     $status = [int]$result.StatusCode
     if ($status -eq 302 -or $status -eq 303 -or $status -eq 307) {

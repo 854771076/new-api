@@ -1,11 +1,15 @@
 ---
 name: new-api-app-framework
-description: Development framework for building an external Web app against new-api — identity (OAuth 2.0/OIDC), AI relay, quota/top-up/subscription billing, plus a reference outfit demo app (Next.js + Supabase + Vercel).
+description: Development framework for building an external Web app against new-api — identity (OAuth 2.0/OIDC), AI relay, quota/top-up/subscription billing, using the gateway-hosted server/client SDKs (Next.js + Supabase + Vercel defaults).
 ---
 
 # new-api App Development Framework (Web)
 
 This skill is the standard for building an external **Web** application that uses new-api as its identity provider and AI gateway. It applies to SaaS products, enterprise internal tools, and demos that must run the complete chain: stack and project structure, frontend standards, the Supabase backend, Vercel deployment, and the new-api contracts for identity, AI relay, users, quota, top-up, and subscriptions. The identity and billing chapters are new-api product contracts and stay valid when you deviate from the default stack; the stack chapters are defaults, not requirements.
+
+## SDK-first integration
+
+Default to `@new-api/server-sdk` and `@new-api/client-sdk`, installed from the gateway-hosted versioned packages after manifest SHA-256 verification. Read `references/standards/sdk.md` first for installation, mode selection and acceptance. Do not hand-write OAuth, relay transports, SSE parsing or retries when the SDK covers the flow. Keep existing app authorization, response validation and persistent session storage. The standalone AI Outfit app uses the server SDK with its existing Supabase session vault; it is no longer bundled with this skill.
 
 ## Default Stack
 
@@ -18,7 +22,8 @@ This skill is the standard for building an external **Web** application that use
 | Backend | Supabase | Auth, Postgres + RLS, Edge Functions, Storage |
 | Deployment | Vercel | Git integration or `vercel --prod` |
 | Package manager | bun | `bun install`, `bun run dev`, `bun run build` |
-| Identity | new-api OAuth 2.0 / OIDC | Authorization Code + PKCE; confidential BFF or public client |
+| Gateway SDKs | `@new-api/server-sdk` + `@new-api/client-sdk` | Hosted fixed versions; server/BFF or public browser as appropriate |
+| Identity | new-api OAuth 2.0 / OIDC | SDK BFF/public PKCE; Supabase may retain its existing OIDC session |
 | Admin console (optional) | Ant Design 5 + `@refinedev/core` | Separate route tree from the consumer app; see **Step 8** |
 
 The consumer app uses Tailwind + DaisyUI. An admin console is the one deliberate exception: it uses Ant Design and must not share a layout with the consumer app.
@@ -41,12 +46,13 @@ This file is the contract and index; read the matching standard before implement
 | API contract: pagination, response envelope, error codes, i18n keys | `references/standards/api-contract.md` | Writing any Route Handler |
 | Deployment on Vercel | `references/standards/vercel.md` | Linking, env vars, promoting, rollback |
 | Admin console (Next.js + Ant Design + Refine + Supabase) | `references/standards/admin-dashboard.md` | Building the optional back office |
-| Identity: app creation, both client modes, `custom:newapi`, starter, logout | `references/standards/identity.md` | Implementing login (Step 2) |
-| AI relay: BFF proxy code, rules, direct calls | `references/standards/relay.md` | Calling `/v1/*` (Step 3) |
+| SDK install, session ownership, plugin synchronization, acceptance | `references/standards/sdk.md` | Before any gateway integration |
+| Identity: app creation, both client modes, `custom:newapi-outfit`, logout | `references/standards/identity.md` | Implementing login (Step 2) |
+| AI relay: SDK methods, native extensions and streams | `references/standards/relay.md` | Calling `/v1/*` (Step 3) |
 | Quota, `userinfo`, PAT, sessions, payments, credits | `references/standards/billing.md` | Reading balance or taking payment (Step 4) |
 | Security checklist and token lifecycle, in full | `references/standards/security.md` | Reviewing a flow or handling tokens |
 | Local acceptance: Cloudflare Tunnel and Supabase URL config | `references/standards/local-acceptance.md` | Testing the flow locally |
-| Runnable demo app | `references/web/outfit-demo/README.md` | Wanting a working reference |
+| Independent AI Outfit reference app | `references/standards/sdk.md` (Separate reference project) | Finding a standalone demo checkout |
 | Vendor source provenance | `references/vendor/README.md` | Auditing vendored material |
 | Environment self-check | `scripts/check-env.ps1`, `scripts/check-env.sh` | Step 0.1 / 0.4 |
 | One-shot bootstrap | `scripts/bootstrap.ps1`, `scripts/bootstrap.sh` | Step 0.3 |
@@ -74,13 +80,13 @@ An OAuth access token is accepted by the AI relay and `/oauth/*` endpoints above
 
 ## End-to-End Development Workflow
 
-Deliver an external App from zero to production in this order. Every step has a CLI; do not skip one and do not leave the wiring for later.
+Start with an independent local App repository and verified SDK installation. The following provision/deployment steps apply when requested; do not create remote repositories, Supabase projects, catalogs or production deployments solely because this skill was invoked. Complete and validate the local implementation first.
 
 1. **Create the new-api sub-project and the App repo.** `newapi-cli` creates the new-api side (OAuth app, scopes, quota pool); `gh repo create` creates the sub-App repository. Confirm the OAuth app's `client_id` (`nac_...`) and redirect URIs before moving on.
-2. **Create the Supabase and Vercel projects.** Use the Supabase CLI (`supabase init`, `supabase link --project-ref <ref>`, `supabase db push`) and the Vercel CLI (`vercel link`) to provision both. Run Step 0's bootstrap/self-check so the `custom:newapi` provider and `GATEWAY_PUBLIC_URL` issuer agree.
+2. **Select the shared Supabase project and configure the requested Vercel environment.** Use the Supabase CLI (`supabase init`, `supabase link --project-ref <ref>`, `supabase db query --remote=<ref> --file <app-schema.sql> --yes`) and the Vercel CLI (`vercel link`) to provision both. Run Step 0's bootstrap/self-check so the `custom:newapi-outfit` provider and `GATEWAY_PUBLIC_URL` issuer agree.
 3. **Develop the sub-App and deploy a test environment.** Build against Supabase (auth + RLS, Edge Functions, Storage) following the Steps in this skill, then deploy a preview/staging environment with `vercel` and verify login, relay, and billing there.
 4. **Configure subscription plans, products, and the payment callback.** Use `newapi-cli` (`plan create/update`, `product create/update`) to define App-scoped plans/products, and wire the payment return/callback URL so `waffo_pancake`/online checkouts can confirm and credit the App pool.
-5. **Go live.** `vercel --prod` promotes the verified environment to production. Update the three origins together (Vercel production domain, OAuth app redirect + post-logout URIs, Supabase Site URL + redirect allow list) in one change window.
+5. **Go live.** `vercel --prod` promotes the verified environment to production. Update the app origin, its OAuth redirect/post-logout URIs, and append its callback to the existing Supabase redirect allowlist in one change window.
 
 ### newapi-cli updates must sync the skills (mandatory)
 
@@ -112,13 +118,13 @@ Windows:      Copy-Item "<skill-root>/scripts/bootstrap.ps1" .\scripts\bootstrap
 macOS/Linux:  cp "<skill-root>/scripts/bootstrap.sh" scripts/bootstrap.sh; bash scripts/bootstrap.sh --project-name "My App" [--client-id <id>] [--pack-root <dir>]
 ```
 
-Both scripts are project-agnostic (no hardcoded paths) and need `newapi-cli` logged in, the `supabase` CLI, and `bun` only when a pack root is given. They run eight steps: probe login, self user, and OAuth apps (reusing an existing public client) → `supabase link` via that app's project ref → read anon + service_role keys → write `.env.local` → `supabase db push` → check or rebuild `custom:newapi` (DELETE + POST on issuer mismatch) → authorize smoke test (302 = OK) → resolve the first admin's `auth.users` UUID, insert `app_admins(role='owner')`, and write `INITIAL_ADMIN_SUB` back. bootstrap 自动把 scopes 设为 `openid profile email api:read api:write`，Supabase provider scopes 同步更新——这保证登录后你既拿到身份也拿到额度/充值/日志能力。
+These scripts are Supabase public-provider templates; their example business schema and provider are `outfit` / `custom:newapi-outfit`. For a different App, replace both consistently with that App's dedicated names, including its SQL and identity checks. They validate an existing public OAuth app and project binding, obtain keys without printing them, preserve the vault encryption key, apply only app-scoped SQL, create or verify the provider, and probe authorization. A provider mismatch stops setup; it never triggers automatic deletion. After the first login, rerun with `--client-id` / `-ClientIdOverride` to resolve the protected identity and grant the first owner.
 
-Manual equivalent: `supabase login`, `supabase init` (new `supabase/` only), `supabase link --project-ref <project-ref>`, `supabase db push`, `supabase functions deploy user-sync`.
+Shared projects keep their existing migration history, site URL and redirect list. Use `supabase db query --remote=<ref> --file <app-schema.sql> --yes` for this app's reviewed idempotent installation. Do not use `db push` from a checkout containing only this app's history.
 
 ### 0.4 Run the self-check
 
-Both scripts verify the six CLIs exist, the four env vars below are set, `discovery.issuer` equals `GATEWAY_PUBLIC_URL`, `custom:newapi` exists with a matching issuer, and `GET <supabase>/auth/v1/authorize?provider=custom:newapi` returns 302/303/307. Any failure exits non-zero with the fix; do not continue to Step 1 until it passes.
+Both scripts verify the six CLIs exist, the four env vars below are set, `discovery.issuer` equals `GATEWAY_PUBLIC_URL`, `custom:newapi-outfit` exists with a matching issuer, and `GET <supabase>/auth/v1/authorize?provider=custom:newapi-outfit` returns 302/303/307. Any failure exits non-zero with the fix; do not continue to Step 1 until it passes.
 
 ```text
 macOS/Linux:  GATEWAY_BASE_URL=... GATEWAY_PUBLIC_URL=... SUPABASE_URL=... SUPABASE_SECRET_KEY=... ./scripts/check-env.sh
@@ -152,22 +158,22 @@ my-app/
 │  ├─ lib/
 │     ├─ supabase/client.ts            # browser client (anon key)
 │     ├─ supabase/server.ts            # server client (cookies)
-│     ├─ gateway-session.ts            # gateway refresh + 401 retry
+│     ├─ gateway-session.ts            # verified session vault + SDK transport
 │     └─ gateway.ts                    # AI relay calls
 │  └─ proxy.ts                         # Supabase session refresh (middleware.ts pre-16)
 ├─ supabase/{config.toml, migrations/<timestamp>_*.sql, functions/user-sync/index.ts}
 └─ public/ · .env.example · next.config.ts · package.json · tsconfig.json
 ```
 
-`src/lib/supabase/client.ts` uses only the anon/publishable key and is safe in the browser; `server.ts` reads cookies and still uses the anon key unless a route explicitly needs elevated privileges. The `service_role` / secret key is imported only by trusted server code or an Edge Function, never by a Client Component and never with a `NEXT_PUBLIC_` prefix. Business data access goes through Supabase + RLS; if you choose a BFF instead, business tables can live in your own database, but the identity and billing chapters still apply. The runnable reference app follows this layout, with the consumer routes under `(consumer)` route groups and an `admin/` tree for the Ant Design console; see `references/web/outfit-demo/README.md`.
+`src/lib/supabase/client.ts` uses only the anon/publishable key and is safe in the browser; `server.ts` reads cookies and still uses the anon key unless a route explicitly needs elevated privileges. The `service_role` / secret key is imported only by trusted server code or an Edge Function, never by a Client Component and never with a `NEXT_PUBLIC_` prefix. Business data access goes through Supabase + RLS; if you choose a BFF instead, business tables can live in your own database, but the identity and billing chapters still apply. The runnable reference app follows this layout, with the consumer routes under `(consumer)` route groups and an `admin/` tree for the Ant Design console; find the independent checkout as described in `references/standards/sdk.md`.
 
 ## Step 2: Identity (OAuth / OIDC)
 
 new-api is the OIDC identity provider; your app never stores new-api passwords. Authorization Code + PKCE is the only supported flow. Full contract and code: `references/standards/identity.md`.
 
-- **Public or confidential, decide once**: a server that can keep a secret uses a confidential client (BFF, `client_secret` server-only); an SPA or mini-program uses a public client (`public_client = true`, no secret, PKCE mandatory). Never enable public mode for a server-side app.
-- Generate `state`, `nonce`, and the PKCE `code_verifier` on the server, keep them in HttpOnly / `Secure` / `SameSite=Lax` cookies, and validate `state` and the verifier on the callback.
-- Supabase direct mode: the provider identifier must be exactly `custom:newapi`; the gateway must already be publicly reachable over HTTPS with an issuer equal to its public base URL **before** the provider is created; the app's redirect URI is `https://<project>.supabase.co/auth/v1/callback`.
+- **Public or confidential, decide once**: a server that can keep a secret uses a confidential client (BFF, `client_secret` server-only); an SPA or mini-program uses a public client (`public_client = true`, no secret, PKCE mandatory). An existing Supabase custom provider may remain the public PKCE client; server routes then use the SDK with its validated encrypted provider-token vault, without a second OAuth login.
+- Let the SDK or the existing Supabase OIDC provider own PKCE/state/nonce and callback validation. SDK BFF transactions are server-owned; public SDK transactions use short-lived sessionStorage, with tokens in memory only.
+- Supabase direct mode: use a dedicated provider identifier such as `custom:newapi-outfit`; the gateway must already be publicly reachable over HTTPS with an issuer equal to its public base URL **before** the provider is created; the app's redirect URI is `https://<project>.supabase.co/auth/v1/callback`.
 - Supabase does not refresh a custom provider's token: refresh through `POST <gateway>/oauth/token` before the 1 hour expiry, store the rotated refresh token, sign out on `invalid_grant`, and revoke the refresh token on logout.
 
 ### Local acceptance
@@ -192,12 +198,12 @@ newapi-cli api PUT "/api/oauth-apps/$app_id" --data "{\"redirect_uris\":$uris}"
 
 ## Step 3: AI Relay Calls
 
-All AI traffic goes to `/v1/*` with the OAuth access token; that token is not a dashboard credential and `/api/*` rejects it. Proxy code and rules: `references/standards/relay.md`.
+All AI traffic goes to `/v1/*` with the OAuth access token; that token is not a dashboard credential and `/api/*` rejects it. SDK calls and rules: `references/standards/relay.md`.
 
 - BFF: a Route Handler attaches the token and returns `upstream.body` so streams stay unbuffered; public clients call the gateway directly.
 - Never log the `Authorization` header, token, request body, or upstream body; log method, path, status, latency, and a request id only.
 - Never forward cookies, `client_secret`, or dashboard PATs upstream; preserve the upstream status and content type.
-- Retry a `401` exactly once after refresh, then surface it.
+- Refresh before sending; never automatically replay a request on 401, network failure or timeout. Surface the error and reauthenticate.
 - Relay billing for an OAuth access token is **App-scoped**: pre-consume, settlement, and refund all use the quota pool of the App that owns the token (`app_quota`), never the user's platform wallet.
 - Async task endpoints (video, music, and other task submissions, including Midjourney) accept App access tokens. Pre-consume, completion-delta settlement, and refunds all use the App quota pool, the App wallet `used_quota` is maintained alongside platform statistics, and tasks are isolated by `app_id`: an App token can only read, remix, or cancel tasks its own App created, and Midjourney fetch/action endpoints resolve tasks within that same App.
 
@@ -241,7 +247,7 @@ Mandatory for any app that stores new-api users or business data in Supabase; co
 | Session refresh | `proxy.ts` (`middleware.ts` before Next.js 16) | `getUser()` keeps the cookie session fresh and protects routes |
 | Trusted server / Edge Function | `service_role` / secret | Bypasses RLS; never expose it and never prefix it with `NEXT_PUBLIC_` |
 
-- **RLS + `client_id` is the enforcement point**: every business table carries `client_id text not null`; policies enforce both `current_app_client_id()` and `auth.uid()`. Derive the App from trusted server-controlled mapping/config, bound to exactly one verified `auth.identities` row with `provider = 'custom:newapi'` and its provider-owned `identity_data.sub` / audience. Use the fail-closed helper in `references/standards/supabase.md` §3; missing, malformed, mismatched, or ambiguous identities must deny access.
+- **RLS + `client_id` is the enforcement point**: every business table carries `client_id text not null`; policies enforce both `current_app_client_id()` and `auth.uid()`. Derive the App from trusted server-controlled mapping/config, bound to exactly one verified `auth.identities` row with `provider = 'custom:newapi-outfit'` and its provider-owned `identity_data.sub` / audience. Use the fail-closed helper in `references/standards/supabase.md` §3; missing, malformed, mismatched, or ambiguous identities must deny access.
   - Never trust `user_metadata`, `raw_user_meta_data`, or request fields for tenant, gateway identity, or admin grants — users can edit that metadata, including `aud` and `sub`. Supabase's automatically populated `app_metadata.provider` / `providers` is not an App binding; any server-written mapping must first verify the provider identity and configured issuer/client. Empty RLS results are not a reason to fall back to editable claims or anon Storage access.
 - Edge Functions verify the caller with `supabase.auth.getUser()`, resolve `gateway_user_id` / `client_id` through the same protected provider identity and server mapping/config, and use the service-role key only inside the function. Work beyond the function limits returns a job id (see **Long-Running Work and Supabase Limits** in `references/standards/supabase.md`).
 - **Media goes to Supabase Storage**: the database keeps only `bucket` + `path` (`{client_id}/{user_id}/{uuid}.{ext}`), reads use short-lived signed URLs from a private bucket, and MIME type and size are validated server-side.
@@ -280,7 +286,7 @@ Deployment commands, preview handling, and rollback: `references/standards/verce
 | `INITIAL_ADMIN_SUB` | Server (optional) | Developer's `sub` (`oauth_apps.created_by`) for the one-time first-owner grant |
 
 - **Update the three origins together** in one change window: the Vercel production domain (`APP_ORIGIN`), the new-api OAuth app redirect and post-logout URIs, and Supabase Auth (Site URL + redirect allow list). In direct mode the redirect URI stays `https://<project>.supabase.co/auth/v1/callback` and the provider issuer must stay the gateway's public HTTPS URL.
-- Preview deployments get a new origin each time: do not register a wildcard redirect URI. Changing the Supabase project domain changes the callback URL, so recreate `custom:newapi` afterwards. Never treat a preview or tunnel URL as a permanent deployment address.
+- Preview deployments get a new origin each time: do not register a wildcard redirect URI. Changing the Supabase project domain changes the callback URL, so recreate `custom:newapi-outfit` afterwards. Never treat a preview or tunnel URL as a permanent deployment address.
 
 ## Step 8: Admin Dashboard
 
@@ -328,7 +334,7 @@ Full list: `references/standards/security.md`.
 - **Access token**: JWT, 1 hour TTL, used to call AI APIs and userinfo.
 - **Refresh token**: Opaque, 30 day TTL, rotated on each use.
 - **Authorization code**: Single-use, 60 second TTL.
-- **The provider token is not refreshed for you**: read `provider_token` / `provider_refresh_token` at login, refresh via `POST <gateway>/oauth/token` (`grant_type=refresh_token`) when less than 60 s remain, persist the rotated refresh token, and on `invalid_grant` clear local state and send the user through login again. A relay `401` is retried once with a fresh token, never in a loop.
+- **The provider token is not refreshed for you**: read `provider_token` / `provider_refresh_token` at login, refresh via `POST <gateway>/oauth/token` (`grant_type=refresh_token`) when less than 60 s remain, persist the rotated refresh token, and on `invalid_grant` clear local state and send the user through login again. A relay `401` requires reauthentication; never automatically replay generation, checkout or other requests.
 
 Details: `references/standards/security.md`.
 
@@ -354,3 +360,13 @@ ai_model_whitelist = '["gpt-4o-mini","gpt-4o"]'
 ```
 
 When set, the relay rejects any model not in the list. Leave empty to allow all models. This is enforced in `controller/relay.go` via `service.CheckOAuthAppModelWhitelist()`.
+
+## Shared Supabase projects (default)
+
+Reuse the selected shared Supabase project; create one dedicated business schema per app (AI Outfit uses `outfit`). Set `db: { schema: 'outfit' }` on browser, SSR, service-role, proxy and seed clients. Keep `auth` and `storage` in their platform schemas. Keep RLS and App/user ownership predicates inside the app schema; schema separation alone is not authorization.
+
+Prefix project-global bucket IDs and Storage policy names (`outfit-media-user`, `outfit_media_user_read`). Choose a distinct OIDC provider identifier per app (`custom:newapi-outfit`) and use the same identifier in login, trusted identity lookup, SQL and bootstrap. Never delete or replace another app's provider or overwrite the shared Auth site URL. Register only this app's callback in the existing redirect allowlist.
+
+Expose the additional business schema through the Data API by preserving and extending the existing schema list. Grant authenticated users only required reads and helper RPCs; vault and mutation RPCs remain service-role-only. Keep definer search paths empty and authorization based on protected provider identities.
+
+On a shared project with another application's migration history, do not use `db reset`, repair unrelated migration entries, or blindly run an isolated app's `db push`. Apply the reviewed app SQL using `supabase db query --remote=<ref> --file <app-migration.sql> --yes`; use app-scoped version tracking for future migrations. Verify the project ref before each write, run the script twice, check RLS/privileges, and run advisors. Preserve existing public data; moving legacy rows/objects requires an explicit data migration.

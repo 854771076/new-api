@@ -102,14 +102,13 @@ Rules:
 Deployment, Supabase, and the gateway are mutually dependent. Use this order:
 
 1. `vercel link` and set all environment variables for Production and Preview.
-2. `supabase link --project-ref <ref>` and `supabase db push` (schema + RLS).
+2. `supabase link --project-ref <ref>` and `supabase db query --remote=<ref> --file <app-schema.sql> --yes` (schema + RLS).
 3. `supabase functions deploy <fn>` and `supabase secrets set ...` for each
    function (`GATEWAY_BASE_URL`, `GATEWAY_CLIENT_ID`, `APP_ORIGIN`).
-4. Set the Supabase Auth **Site URL** and **Redirect URLs** to the deployed
-   origin(s).
+4. Preserve the shared Supabase Auth **Site URL** and append only this app's callback URLs to the existing **Redirect URLs**.
 5. Create the new-api OAuth app with the Supabase callback
    `https://<project-ref>.supabase.co/auth/v1/callback`, public client, scopes.
-6. Create or recreate the Supabase `custom:newapi` provider with
+6. Create or verify the app-specific Supabase `custom:newapi-outfit` provider with
    `issuer = <gateway public URL>`.
 7. Add the final production origin to the app env and redeploy if any
    `NEXT_PUBLIC_*` value changed.
@@ -159,10 +158,10 @@ A missing step at 4–6 produces a redirect that never comes back.
 
 ### `provider is not enabled` / `custom provider not found`
 
-- Provider identifier must be `custom:newapi` on both the Auth admin API call and
+- Provider identifier must be `custom:newapi-outfit` on both the Auth admin API call and
   the client `signInWithOAuth({ provider })`.
 - The provider was created against a different issuer than the gateway's current
-  public address. Delete and recreate it.
+  public address. Stop and resolve this app's binding; do not replace another app's provider.
 - Provider creation silently failed because discovery was unreachable.
 
 ### `401` from the gateway after about an hour

@@ -11,7 +11,7 @@ Official docs: [CLI](https://supabase.com/docs/guides/cli) ·
 [Next.js SSR auth](https://supabase.com/docs/guides/auth/server-side/nextjs)
 
 Repo background: `../../SKILL.md` (Supabase direct mode),
-`../web/outfit-demo/supabase/migrations/`.
+the independent AI Outfit project's `supabase/migrations/` (locate it via `sdk.md`).
 
 ## 1. CLI Workflow and Migrations
 
@@ -19,8 +19,8 @@ Repo background: `../../SKILL.md` (Supabase direct mode),
 supabase login
 supabase link --project-ref <project-ref>
 supabase migration new add_business_tables
-supabase db push
-supabase db query "select count(*) from public.user_profiles"
+supabase db query --remote=<ref> --file <app-schema.sql> --yes
+supabase db query "select count(*) from outfit.user_profiles"
 supabase functions deploy user-sync
 supabase secrets set GATEWAY_BASE_URL=https://ai.example.com
 ```
@@ -29,7 +29,7 @@ supabase secrets set GATEWAY_BASE_URL=https://ai.example.com
   `--remote=<project-ref>`; the space-separated form is rejected.
 - `supabase link` stores the ref under `supabase/.temp/`; verify it with
   `supabase projects list` before any destructive command.
-- Schema changes are migrations: `migration new` → commit → `db push`. Use
+- Schema changes are migrations: `migration new` → review/commit → app-scoped `db query --file`. Use
   `db query` for inspection instead of ad-hoc `psql`.
 - Never run `supabase db reset` against a linked remote project; it is local
   only. `supabase status` / `stop` also manage the local stack only.
@@ -44,7 +44,7 @@ Seeds belong in a `security definer` function executable only by `service_role`.
 
 ## 2. Auth: new-api as a Custom OIDC Provider
 
-- Identifier **must** start with `custom:` — use exactly `custom:newapi`.
+- Identifier **must** start with `custom:` — use exactly `custom:newapi-outfit`.
 - `issuer` **must** equal the gateway's public base URL byte for byte, without a
   trailing slash, matching `<gateway>/.well-known/openid-configuration`.
 - The gateway OAuth app must be a **public client** (`public_client = true`), so
@@ -64,17 +64,17 @@ Seeds belong in a `security definer` function executable only by `service_role`.
 curl -X POST "https://<project-ref>.supabase.co/auth/v1/admin/custom-providers" \
   -H "apikey: $SUPABASE_SECRET_KEY" -H "Authorization: Bearer $SUPABASE_SECRET_KEY" \
   -H "Content-Type: application/json" -d '{
-    "provider_type": "oidc", "identifier": "custom:newapi", "issuer": "https://ai.example.com",
+    "provider_type": "oidc", "identifier": "custom:newapi-outfit", "issuer": "https://ai.example.com",
     "client_id": "nac_xxxxxxxx", "client_secret": "ignored-by-public-client",
     "scopes": ["openid","profile","email","api:read","api:write"],
     "pkce_enabled": true, "email_optional": true }'
 ```
 
-To rotate, delete (`DELETE .../custom-providers/custom:newapi`, prefix included)
+Only for an explicitly requested rotation of this app's own provider, delete (`DELETE .../custom-providers/custom:newapi-outfit`, prefix included)
 and recreate. Flipping the gateway app to public does not update Supabase.
 
 The client passes the full identifier:
-`supabase.auth.signInWithOAuth({ provider: 'custom:newapi', options: { redirectTo: `${APP_URL}/auth/callback` } })`.
+`supabase.auth.signInWithOAuth({ provider: 'custom:newapi-outfit', options: { redirectTo: `${APP_URL}/auth/callback` } })`.
 Use `session.provider_token` / `provider_refresh_token` for gateway calls.
 Supabase does not refresh a custom provider's token; refresh it through
 `<gateway>/oauth/token` before expiry (see `../../SKILL.md`).
@@ -85,47 +85,47 @@ Every table exposed through PostgREST is readable with the anon key until RLS is
 enabled. RLS is mandatory.
 
 ```sql
-create table public.user_outfits (
+create table outfit.user_outfits (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   client_id text not null,
   name text not null
 );
-create index idx_user_outfits_client on public.user_outfits(client_id);
+create index idx_user_outfits_client on outfit.user_outfits(client_id);
 
 -- app_config(id = 1, client_id) is provisioned out of band, writable only
 -- by service_role. auth.identities is managed by Auth, not by app users.
-create or replace function public.current_app_client_id()
+create or replace function outfit.current_app_client_id()
 returns text language sql stable
 security definer set search_path = ''
 as $$
   select coalesce((
     select case when count(*) = 1 then min(c.client_id) end
     from auth.identities i
-    join public.app_config c on c.id = 1
-    where i.user_id = auth.uid() and i.provider = 'custom:newapi'
+    join outfit.app_config c on c.id = 1
+    where i.user_id = auth.uid() and i.provider = 'custom:newapi-outfit'
       and i.identity_data->>'sub' ~ '^[1-9][0-9]*$'
       and pg_catalog.jsonb_typeof(i.identity_data->'aud') = 'array'
       and pg_catalog.jsonb_typeof(i.identity_data->'aud'->0) = 'string'
       and i.identity_data->'aud'->>0 = c.client_id
       and c.client_id <> ''
       and (select count(*) from auth.identities linked
-           where linked.user_id = auth.uid() and linked.provider = 'custom:newapi') = 1
+           where linked.user_id = auth.uid() and linked.provider = 'custom:newapi-outfit') = 1
   ), '');
 $$;
-revoke execute on function public.current_app_client_id() from public, anon;
-grant execute on function public.current_app_client_id() to authenticated, service_role;
+revoke execute on function outfit.current_app_client_id() from public, anon;
+grant execute on function outfit.current_app_client_id() to authenticated, service_role;
 
-alter table public.user_outfits enable row level security;
-create policy "user_outfits own rows" on public.user_outfits for all
-  using (user_id = auth.uid() and client_id = public.current_app_client_id())
-  with check (user_id = auth.uid() and client_id = public.current_app_client_id());
+alter table outfit.user_outfits enable row level security;
+create policy "user_outfits own rows" on outfit.user_outfits for all
+  using (user_id = auth.uid() and client_id = outfit.current_app_client_id())
+  with check (user_id = auth.uid() and client_id = outfit.current_app_client_id());
 ```
 
 - `enable row level security` on **every** table in `public`, including config
   and lookup tables.
 - Policies compare `client_id` to `current_app_client_id()` and reject an empty
-  result. This example is for one configured App per project. For shared projects,
+  result. This example is for one configured App per dedicated business schema. For shared projects,
   use a service-role-only identity-to-App mapping bound to the verified provider
   issuer/subject/audience, not a request-selected config row or mutable metadata.
 - `app_config` and identity mappings must not be writable by `anon` or
@@ -136,7 +136,7 @@ create policy "user_outfits own rows" on public.user_outfits for all
 - Never derive `client_id` from request input; take it from server state.
 - Identity mapping columns (`gateway_user_id`) are written only by
   `service_role`. Expose such tables read-only:
-  `revoke all on public.user_profiles from anon, authenticated; grant select ... to authenticated;`
+  `revoke all on outfit.user_profiles from anon, authenticated; grant select ... to authenticated;`
 - `service_role` bypasses RLS; never drive a service-role query from unverified
   browser input.
 
@@ -150,7 +150,7 @@ if (!jwt) return new Response('unauthorized', { status: 401 })
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-  { auth: { persistSession: false, autoRefreshToken: false } },
+  { db: { schema: 'outfit' }, auth: { persistSession: false, autoRefreshToken: false } },
 )
 const { data, error } = await admin.auth.getUser(jwt)   // identity from the JWT
 if (error || !data.user) return new Response('unauthorized', { status: 401 })
@@ -184,8 +184,8 @@ create policy "app_media_read" on storage.objects
 for select to authenticated
 using (
   bucket_id = 'app-media'
-  and public.current_app_client_id() <> ''
-  and (storage.foldername(name))[1] = public.current_app_client_id()
+  and outfit.current_app_client_id() <> ''
+  and (storage.foldername(name))[1] = outfit.current_app_client_id()
   and (storage.foldername(name))[2] = auth.uid()::text
 );
 
@@ -193,7 +193,7 @@ create policy "app_media_write" on storage.objects
 for insert to authenticated
 with check (
   bucket_id = 'app-media'
-  and (storage.foldername(name))[1] = public.current_app_client_id()
+  and (storage.foldername(name))[1] = outfit.current_app_client_id()
   and (storage.foldername(name))[2] = auth.uid()::text
 );
 ```
@@ -202,7 +202,7 @@ Rules:
 
 - Path convention: `{client_id}/{user_id}/{uuid}.{ext}`. Store `bucket` and
   `path` in Postgres; never store signed URLs (they expire) or the bytes.
-- Keep buckets private unless the asset is genuinely public. Read private
+- Keep buckets private unless the asset is public. Read private
   objects through short-lived `createSignedUrl` links generated with the authenticated
   user's RLS client. If service_role is necessary, verify both App and owner before
   signing; never accept an arbitrary browser-supplied path. Shared catalog assets
@@ -233,6 +233,7 @@ Never:
 ```ts
 // middleware.ts — refreshes cookies for Server Components
 const supabase = createServerClient(URL, ANON_KEY, {
+  db: { schema: 'outfit' },
   cookies: {
     getAll: () => request.cookies.getAll(),
     setAll: (items) => {
@@ -272,8 +273,8 @@ Component renders cannot set cookies (middleware does the refresh).
 | Service-role key in browser env | Full database compromise | Server / Edge Function only |
 | Uploads as base64 / on local disk | Bloat, lost files, no access control | Supabase Storage private bucket |
 
-- [ ] Schema changes are committed migrations applied with `db push`.
-- [ ] Provider uses `custom:newapi`, an exact public HTTPS issuer, PKCE, and
+- [ ] Schema changes are committed app-scoped migrations applied without changing shared migration history.
+- [ ] Provider uses `custom:newapi-outfit`, an exact public HTTPS issuer, PKCE, and
       `email_optional: true`.
 - [ ] Every table has RLS, `client_id`, and indexed policy columns.
 - [ ] Edge Functions verify the JWT and ignore identity fields in the body.
@@ -341,7 +342,17 @@ bun run scripts/seed-assets.ts --pack-root <dir> --client-id <oauth-app-id>
 
 - Endpoint: `POST /api/characters` （multipart/form-data；`DELETE ?id=...`；`PATCH ?id=...`）
 - 文件校验（**必须服务端再次校验，前端校验只是 UX**）：size ≤ 8MB；MIME ∈ `image/jpeg, image/png, image/webp`。
-- 用 `createAdminSupabase()`（service_role client）写 Storage bucket `media-user/{user_id}/{uuid}.{ext}`。Service role 绕过 RLS 写入；**绝对不要把 service_role key 吐给前端**。
-- Upsert `public.characters (id, client_id, user_id, name, description, bucket, image_path)`。主键/冲突键 `id`；owner 约束靠 RLS（`auth.uid() = user_id`）。
+- 用 `createAdminSupabase()`（service_role client）写 Storage bucket `outfit-media-user/{user_id}/{uuid}.{ext}`。Service role 绕过 RLS 写入；**绝对不要把 service_role key 吐给前端**。
+- Upsert `outfit.characters (id, client_id, user_id, name, description, bucket, image_path)`。主键/冲突键 `id`；owner 约束靠 RLS（`auth.uid() = user_id`）。
 - 删除前**先查 `user_id = auth.uid()`** 再删 Storage 对象与 DB 行，避免 service_role 下 RLS 失效越权。
 - 推荐 uploader 组件：`src/components/CharacterUploader.tsx`（`'use client'`；drag-drop + click-to-upload + `XMLHttpRequest` 进度 + 预览；成功后 `router.refresh()`）。
+
+## Shared Supabase projects (default)
+
+Reuse the selected shared Supabase project; create one dedicated business schema per app (AI Outfit uses `outfit`). Set `db: { schema: 'outfit' }` on browser, SSR, service-role, proxy and seed clients. Keep `auth` and `storage` in their platform schemas. Keep RLS and App/user ownership predicates inside the app schema; schema separation alone is not authorization.
+
+Prefix project-global bucket IDs and Storage policy names (`outfit-media-user`, `outfit_media_user_read`). Choose a distinct OIDC provider identifier per app (`custom:newapi-outfit`) and use the same identifier in login, trusted identity lookup, SQL and bootstrap. Never delete or replace another app's provider or overwrite the shared Auth site URL. Register only this app's callback in the existing redirect allowlist.
+
+Expose the additional business schema through the Data API by preserving and extending the existing schema list. Grant authenticated users only required reads and helper RPCs; vault and mutation RPCs remain service-role-only. Keep definer search paths empty and authorization based on protected provider identities.
+
+On a shared project with another application's migration history, do not use `db reset`, repair unrelated migration entries, or blindly run an isolated app's `db push`. Apply the reviewed app SQL using `supabase db query --remote=<ref> --file <app-migration.sql> --yes`; use app-scoped version tracking for future migrations. Verify the project ref before each write, run the script twice, check RLS/privileges, and run advisors. Preserve existing public data; moving legacy rows/objects requires an explicit data migration.

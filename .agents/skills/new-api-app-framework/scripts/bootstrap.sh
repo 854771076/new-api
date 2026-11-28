@@ -4,7 +4,7 @@
 # supabase CLI, bun, curl, openssl, and jq or python3.
 # Usage: from project root: bash scripts/bootstrap.sh --project-name "AI Outfit"
 # Flow: probe newapi-cli login -> probe existing OAuth app (reuse) ->
-#       supabase link -> write .env.local -> db push -> custom:newapi provider
+#       supabase link -> write .env.local -> app schema -> custom:newapi-outfit provider
 #       check/create -> authorize smoke test -> admin bootstrap (UUID mapping)
 set -euo pipefail
 
@@ -269,22 +269,24 @@ chmod 600 .env.local
 ok '.env.local 已写入（权限 600）'
 
 # --- 8. db push ---
-step 'supabase db push'
-if ! supabase db push "--remote=$supabase_project_ref" --yes >/dev/null 2>&1; then
-  err 'supabase db push 失败'
-  exit 1
-fi
+step 'Install app-scoped schema'
+for migration in supabase/migrations/*.sql; do
+  [ -f "$migration" ] || { err 'Missing app-scoped schema migration'; exit 1; }
+  if ! supabase db query "--remote=$supabase_project_ref" --file "$migration" --yes >/dev/null 2>&1; then
+    err 'App-scoped schema install failed'; exit 1
+  fi
+done
 
-# --- 9. Check custom:newapi provider ---
+# --- 9. Check custom:newapi-outfit provider ---
 # Endpoint is /auth/v1/admin/custom-providers (plural), not /providers.
 # PUT /auth/v1/admin/config is deprecated; localhost redirects are auto-allowed.
-step '检查 Supabase custom:newapi provider'
+step '检查 Supabase custom:newapi-outfit provider'
 custom_providers_url="https://$supabase_project_ref.supabase.co/auth/v1/admin/custom-providers"
 if providers_json="$(curl -fsS --max-time 15 \
   -H "apikey: $service_role_key" \
   -H "Authorization: Bearer $service_role_key" \
   "$custom_providers_url" 2>/dev/null)"; then
-  provider_matches="$(json_field "$providers_json" '[.providers[] | select(.identifier == "custom:newapi")]' 'json.dumps([p for p in d["providers"] if p.get("identifier") == "custom:newapi"])')"
+  provider_matches="$(json_field "$providers_json" '[.providers[] | select(.identifier == "custom:newapi-outfit")]' 'json.dumps([p for p in d["providers"] if p.get("identifier") == "custom:newapi-outfit"])')"
   provider_count="$(json_field "$provider_matches" 'length' 'len(d)')"
   case "$provider_count" in 0|1) ;; *) err 'Invalid or ambiguous provider list'; exit 1 ;; esac
   provider_info=''
@@ -295,23 +297,17 @@ if providers_json="$(curl -fsS --max-time 15 \
     provider_valid="$(json_field "$provider_matches" \
       '.[0] | .pkce_enabled == true and .email_optional == true and (["openid","profile","email","api:read","api:write"] - .scopes | length == 0)' \
       '"true" if d[0].get("pkce_enabled") is True and d[0].get("email_optional") is True and set(["openid","profile","email","api:read","api:write"]).issubset(d[0].get("scopes") or []) else "false"')"
-    ok 'custom:newapi exists'
+    ok 'custom:newapi-outfit exists'
     if [ "$provider_issuer" != "$server_url" ] || [ "$provider_client" != "$selected_client_id" ] || [ "$provider_valid" != true ]; then
-      warn 'provider 配置与网关不一致，删除后重建'
-      if curl -fsS --max-time 15 -X DELETE \
-        -H "apikey: $service_role_key" \
-        -H "Authorization: Bearer $service_role_key" \
-        "$custom_providers_url/custom:newapi" -o /dev/null 2>/dev/null; then
-        provider_info=''
-      else
-        err 'provider 删除失败'; exit 1
-      fi
+
+      err 'Existing shared provider differs; select its matching OAuth app. Automatic replacement is forbidden.'
+      exit 1
     fi
   fi
 
   if [ -z "$provider_info" ]; then
-    step '创建 custom:newapi provider'
-    provider_body="$(printf '{"provider_type":"oidc","identifier":"custom:newapi","name":"new-api","issuer":"%s","client_id":"%s","client_secret":"ignored-by-public-client","scopes":["openid","profile","email","api:read","api:write"],"pkce_enabled":true,"email_optional":true}' "$server_url" "$selected_client_id")"
+    step '创建 custom:newapi-outfit provider'
+    provider_body="$(printf '{"provider_type":"oidc","identifier":"custom:newapi-outfit","name":"new-api","issuer":"%s","client_id":"%s","client_secret":"ignored-by-public-client","scopes":["openid","profile","email","api:read","api:write"],"pkce_enabled":true,"email_optional":true}' "$server_url" "$selected_client_id")"
     if curl -fsS --max-time 15 -X POST \
       -H "apikey: $service_role_key" \
       -H "Authorization: Bearer $service_role_key" \
@@ -328,7 +324,7 @@ fi
 
 # --- 10. Authorize endpoint smoke test ---
 step 'authorize 端点冒烟测试'
-authorize_url="https://$supabase_project_ref.supabase.co/auth/v1/authorize?provider=custom:newapi&redirect_to=http://localhost:3000/auth/callback"
+authorize_url="https://$supabase_project_ref.supabase.co/auth/v1/authorize?provider=custom:newapi-outfit&redirect_to=http://localhost:3000/auth/callback"
 authorize_status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 \
   -H "apikey: $anon_key" \
   "$authorize_url" 2>/dev/null || true)"
@@ -341,13 +337,13 @@ esac
 step 'Admin bootstrap: resolve trusted provider identity'
 identity_filter="FROM auth.identities AS i
 JOIN auth.users AS u ON u.id = i.user_id
-WHERE i.provider = 'custom:newapi'
+WHERE i.provider = 'custom:newapi-outfit'
   AND i.identity_data->>'sub' = '$self_id'
   AND pg_catalog.jsonb_typeof(i.identity_data->'aud') = 'array'
   AND pg_catalog.jsonb_typeof(i.identity_data->'aud'->0) = 'string'
   AND i.identity_data->'aud'->>0 = '$selected_client_id'
   AND (SELECT count(*) FROM auth.identities AS linked
-       WHERE linked.user_id = u.id AND linked.provider = 'custom:newapi') = 1"
+       WHERE linked.user_id = u.id AND linked.provider = 'custom:newapi-outfit') = 1"
 uuid_query="SELECT u.id::text $identity_filter;"
 if ! uuid_result="$(supabase db query "--remote=$supabase_project_ref" --read-only "$uuid_query" 2>/dev/null)"; then
   err 'Identity query failed (output suppressed)'; exit 1
@@ -370,7 +366,7 @@ BEGIN
   IF resolved_user <> '$admin_uuid'::uuid THEN
     RAISE EXCEPTION 'Bootstrap identity changed';
   END IF;
-  INSERT INTO public.app_admins (client_id, user_id, role, created_at)
+  INSERT INTO outfit.app_admins (client_id, user_id, role, created_at)
   VALUES ('$selected_client_id', resolved_user, 'owner', now())
   ON CONFLICT (client_id, user_id) DO NOTHING;
 END;

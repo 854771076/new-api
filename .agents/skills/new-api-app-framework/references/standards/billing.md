@@ -6,9 +6,7 @@ surfaces exist:
 - `/api/*` — the dashboard user system (platform wallet, platform plans, PATs).
   It rejects OAuth access tokens; use a dashboard session or a PAT.
 - `/oauth/*` — identity, App quota, plans, products, and top-up accept the OAuth
-  access token. Catalog/payment calls are App-scoped. `/oauth/logs` is the
-  exception: it returns the token owner's user-wide redacted logs without an
-  App filter; do not label it as this App's usage history.
+  access token. Catalog/payment calls and redacted logs are scoped to the token owner and current OAuth App. Use SDK `userinfo/pricing/plans/products/paymentMethods/logs/order` and `topup/purchasePlan/purchaseProduct`; do not write another HTTP client. See `sdk.md`.
 
 An OAuth App has its own catalog (`app_id`) and its own quota pool
 (`app_quota`). Platform `quota` keeps its original meaning and is not charged

@@ -2,7 +2,7 @@
 # new-api OAuth 集成环境自检（macOS / Linux）。
 #
 # 检查依赖 CLI、必需环境变量、网关 discovery 的 issuer、Supabase
-# custom provider（custom:newapi）以及 Supabase authorize 是否返回 302。
+# custom provider（custom:newapi-outfit）以及 Supabase authorize 是否返回 302。
 # 加 --install 时，缺失的 CLI 会按平台尝试自动安装并复验，最后输出安装汇总。
 # 任一项检查失败时退出码为 1。
 #
@@ -216,9 +216,9 @@ if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SECRET_KEY" ]; then
     fail '无法读取 provider 列表' '确认 SUPABASE_SECRET_KEY 是 secret/service_role key'
   else
     # 以 identifier 为锚点截取对象片段，避免依赖 jq。
-    block="$(printf '%s' "$providers" | tr -d '\n' | grep -o '{[^{}]*"identifier"[^{}]*}' | grep '"custom:newapi"' | head -n 1)"
+    block="$(printf '%s' "$providers" | tr -d '\n' | grep -o '{[^{}]*"identifier"[^{}]*}' | grep '"custom:newapi-outfit"' | head -n 1)"
     if [ -z "$block" ]; then
-      fail '未找到 identifier=custom:newapi 的 provider' \
+      fail '未找到 identifier=custom:newapi-outfit 的 provider' \
         '标识必须带 custom: 前缀，用 POST /auth/v1/admin/custom-providers 创建'
     else
       provider_issuer="$(printf '%s' "$block" | sed -n 's/.*"issuer"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
@@ -226,7 +226,7 @@ if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SECRET_KEY" ]; then
         fail "provider.issuer=$provider_issuer 与 GATEWAY_PUBLIC_URL=$GATEWAY_PUBLIC_URL 不一致" \
           '更新 provider 的 issuer（PATCH /auth/v1/admin/custom-providers/{id}）'
       else
-        pass "provider custom:newapi 存在，issuer=$provider_issuer"
+        pass "provider custom:newapi-outfit 存在，issuer=$provider_issuer"
       fi
     fi
   fi
@@ -234,7 +234,7 @@ if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SECRET_KEY" ]; then
   echo
   echo "== 5. Supabase authorize 响应 =="
   status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 \
-    "$SUPABASE_URL/auth/v1/authorize?provider=custom:newapi" 2>/dev/null)"
+    "$SUPABASE_URL/auth/v1/authorize?provider=custom:newapi-outfit" 2>/dev/null)"
   case "$status" in
     302|303|307) pass "authorize 返回 $status" ;;
     *) fail "authorize 返回 ${status:-无响应}（期望 302）" '检查 provider 是否已创建且 issuer 可达' ;;
